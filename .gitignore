@@ -1,0 +1,11 @@
+data/
+dist/
+node_modules/
+tools/
+build/
+android/signing/
+apk/
+*.exe
+.claude/
+.impeccable/
+.orchestrator/

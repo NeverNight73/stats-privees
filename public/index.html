@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Stats Privées</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#view">Aller au contenu</a>
+    <div class="shell">
+      <aside class="sidebar" aria-label="Navigation">
+        <a class="brand" href="#/">
+          <!-- same artwork as favicon.svg and the Windows icon (scripts/icon.mjs) -->
+          <svg class="brand-mark" viewBox="0 0 28 28" width="30" height="30" aria-hidden="true">
+            <defs>
+              <linearGradient id="bm-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b7fa8" /><stop offset=".45" stop-color="#2a3550" /><stop offset="1" stop-color="#0a0f1a" /></linearGradient>
+              <linearGradient id="bm-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3a58" /><stop offset="1" stop-color="#111827" /></linearGradient>
+              <pattern id="bm-tex" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".45" height="1.6" fill="#fff" fill-opacity=".07" /></pattern>
+              <radialGradient id="bm-dot" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff8a7e" /><stop offset=".55" stop-color="#e0352b" /><stop offset="1" stop-color="#9c1d17" /></radialGradient>
+              <path id="bm-shield" d="M14 2.8 23.6 6.2v7.2c0 5.8-4 10-9.6 12-5.6-2-9.6-6.2-9.6-12V6.2Z" />
+            </defs>
+            <use href="#bm-shield" transform="translate(0 .9)" fill="#000" fill-opacity=".3" />
+            <use href="#bm-shield" fill="url(#bm-rim)" />
+            <use href="#bm-shield" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width=".6" />
+            <g transform="translate(14 14.1) scale(.86) translate(-14 -14.1)"><use href="#bm-shield" fill="url(#bm-body)" /><use href="#bm-shield" fill="url(#bm-tex)" /></g>
+            <path d="M8.6 17.9 12 14.5l3 2 4.2-5" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M8.6 17.2 12 13.8l3 2 4.2-5" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="19.4" cy="11.3" r="2.6" fill="#000" fill-opacity=".35" />
+            <circle cx="19.4" cy="10.6" r="2.6" fill="url(#bm-dot)" stroke="#111827" stroke-width="1.1" />
+            <ellipse cx="18.6" cy="9.7" rx=".9" ry=".6" fill="#fff" fill-opacity=".75" />
+          </svg>
+          <span class="brand-text"><span class="brand-name">Stats Privées</span><span class="brand-sub">Sur cet ordinateur</span></span>
+        </a>
+        <nav class="nav" aria-label="Pages" id="nav"></nav>
+        <section class="side-accounts" aria-labelledby="side-acc-title">
+          <h2 id="side-acc-title" class="side-title">Comptes suivis</h2>
+          <ul id="side-list" class="side-list"></ul>
+        </section>
+        <div class="side-foot">
+          <div class="tally" id="tally" role="status">
+            <span class="tally-dot" aria-hidden="true"></span>
+            <span class="tally-text"><span id="tally-main">Suivi automatique</span><span id="tally-sub" class="tally-sub"></span></span>
+          </div>
+          <div class="side-actions">
+            <button id="refresh-all" class="btn" type="button"><span class="btn-ico"></span><span class="btn-label">Tout actualiser</span></button>
+            <button id="theme" class="btn icon" type="button" title="Thème"></button>
+          </div>
+        </div>
+      </aside>
+      <main id="view" class="main" tabindex="-1"></main>
+    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </body>
+</html>

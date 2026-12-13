@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Connexion · Stats Privées</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/login.js"></script>
+  </head>
+  <body>
+    <main class="login">
+      <form class="panel login-card" id="login-form" novalidate>
+        <img src="/favicon.svg" alt="" width="40" height="40" />
+        <h1>Stats Privées</h1>
+        <p class="muted">Entre le mot de passe choisi sur l’ordinateur.</p>
+        <label class="field"><span>Mot de passe</span><input class="input" type="password" id="password" autocomplete="current-password" required autofocus /></label>
+        <p class="form-error" id="login-error" role="alert"></p>
+        <button class="btn primary" type="submit" id="login-btn">Se connecter</button>
+        <a class="btn apk-link" id="apk-link" href="/apk/StatsPrivees.apk" hidden>Installer l’app Android</a>
+        <p class="hint apk-hint" id="apk-hint" hidden></p>
+      </form>
+    </main>
+  </body>
+</html>
