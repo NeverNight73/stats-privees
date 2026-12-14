@@ -117,7 +117,7 @@ describe('APK content', { skip: (!built || !toolsHere) && 'APK or Android tools 
     const { execFileSync } = await import('node:child_process');
     const entries = execFileSync('tar', ['-tf', APK], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
     assert.ok(!entries.some((e) => e.includes('\\')), `no backslash in names: ${entries.find((e) => e.includes('\\'))}`);
-    for (const f of ['assets/web/phone.html', 'assets/web/server.js', 'assets/web/src/store.js', 'assets/web/public/app.js', 'assets/web/phone/boot.js', 'classes.dex']) {
+    for (const f of ['assets/web/phone.html', 'assets/web/server.js', 'assets/web/src/store.js', 'assets/web/public/app.js', 'assets/web/phone/boot.js', 'assets/web/phone/background.js', 'assets/web/phone/background.html', 'classes.dex']) {
       assert.ok(entries.includes(f), f);
     }
     assert.ok(!entries.some((e) => /signing|\.jks|^data\/|^tools\//.test(e)), 'nothing private');

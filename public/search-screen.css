@@ -1,0 +1,126 @@
+/* Quick search (lib/search-ui.js) and screen mode (lib/screen-ui.js). Colors come from the theme. */
+
+.search-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(520px, calc(100dvh - 48px));
+  margin: 10vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  /* some themes have a see-through --panel */
+  background: linear-gradient(var(--panel), var(--panel)), var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-panel);
+  box-shadow: var(--pop);
+}
+.search-dialog[open] { display: flex; flex-direction: column; }
+.search-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+.search-mark { flex: none; color: var(--ink-3); }
+.search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  font: inherit;
+  font-size: 16px; /* below 16px, phones zoom on focus */
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+.search-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: var(--r-ctl); }
+.search-close {
+  flex: none;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+.search-list { min-height: 0; overflow-y: auto; padding: 0 6px; }
+.search-group { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.search-option { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 8px; border-radius: var(--r-ctl); cursor: pointer; }
+.search-option .ico { flex: none; }
+.search-option:hover { background: var(--wash); }
+.search-option[aria-selected='true'] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.search-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-sub { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+.search-status { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--ink-3); }
+
+html.screen-open { overflow: hidden; }
+.screen-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 12px clamp(12px, 3vw, 40px);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--paper);
+}
+.screen-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.screen-status { margin: 0; font-size: 13px; color: var(--ink-3); }
+.screen-status.err { color: var(--down); }
+.screen-exit {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 14px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+.screen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: clamp(10px, 1.5vw, 24px);
+  margin: auto 0; /* centred, and still scrollable from the top when it overflows */
+  padding: 12px 0;
+  list-style: none;
+}
+.screen-card {
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 32px);
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+}
+.screen-who { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; font-size: clamp(16px, 2vw, 28px); }
+.screen-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.8em;
+  height: 1.8em;
+  object-fit: cover;
+  background: var(--wash-2);
+  border-radius: 50%;
+}
+.screen-plat { display: inline-flex; flex: none; }
+.screen-plat.p-youtube { color: var(--yt); }
+.screen-plat.p-tiktok { color: var(--tt); }
+.screen-plat.p-twitch { color: var(--tw); }
+.screen-live { color: var(--down); font-weight: 600; }
+.screen-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.screen-figure {
+  font-family: var(--font-figure);
+  font-size: 48px; /* fallback without container units */
+  font-size: min(30cqi, calc(160cqi / var(--len, 8)), 34vh);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.screen-approx { color: var(--ink-3); }
+.screen-delta { font-size: clamp(14px, 1.6vw, 24px); color: var(--ink-3); }
+.screen-delta.up { color: var(--up); }
+.screen-delta.down { color: var(--down); }

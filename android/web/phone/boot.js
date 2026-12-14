@@ -3,7 +3,11 @@
 // pages are read through the app (net.js), data lives in the app's own files (shims/fs-*.js).
 import './buffer.js';
 import { nativeFetch } from './net.js';
-import { createLocalApi } from './local.js';
+import { createLocalApi, jsonOf } from './local.js';
+import { createBackgroundRefresh } from './background.js';
+
+// opened by RefreshJob, without a screen (phone/background.html)
+const hidden = location.pathname === '/phone/background.html';
 
 window.__STATS_PHONE = true;
 
@@ -37,15 +41,34 @@ window.__localReady = (async () => {
     lanInterfaces: () => [],
     system: phoneSystem,
     backupTarget: phoneBackup,
+    autoSchedule: !hidden, // hidden: one reading, then the page is closed
   });
   window.__statsApp = app;
-  return createLocalApi(app.server.handler);
+  const local = createLocalApi(app.server.handler);
+  const { widgetRows } = await import('/public/lib/widget.js');
+  window.__backgroundRefresh = createBackgroundRefresh({
+    app,
+    accounts: async () => jsonOf(await local.request('GET', '/api/accounts')),
+    widgetRows,
+    native: window.Native,
+  });
+  if (hidden) window.__backgroundRefresh();
+  // Android may kill a hidden app: write the pending readings when leaving it
+  else document.addEventListener('visibilitychange', () => document.hidden && app.store.flush().catch((err) => console.warn(err)));
+  return local;
 })();
 
 window.__localReady.catch((err) => {
+  if (hidden) return window.Native?.backgroundDone?.();
   // Shown instead of an empty screen, so a problem can be reported.
   const box = document.createElement('pre');
   box.style.cssText = 'white-space:pre-wrap;padding:16px;margin:16px;border-radius:12px;background:#3a1414;color:#ffd7d5;font:13px/1.4 monospace';
   box.textContent = `Statistique Réseaux n’a pas pu démarrer :\n${err?.stack || err}`;
+  // Same language as the app; French if even that module cannot be loaded.
+  import('/lib/i18n.js')
+    .then(({ language }) => {
+      if (language() === 'en') box.textContent = `Statistique Réseaux could not start:\n${err?.stack || err}`;
+    })
+    .catch(() => {});
   document.body.prepend(box);
 });

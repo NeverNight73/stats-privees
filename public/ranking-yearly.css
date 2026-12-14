@@ -1,0 +1,243 @@
+/* Ranking by group and annual review. Colors come from the theme variables only. */
+
+/* ---------- ranking ---------- */
+.ranking {
+  margin-bottom: 20px;
+}
+.rank-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px 28px;
+}
+.rank-group {
+  min-width: 0;
+}
+.rank-group h3 {
+  font-size: 13.5px;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.rank-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.rank-table th:first-child {
+  width: 30px;
+}
+.rank-table th:nth-child(n + 3) {
+  width: 76px;
+}
+.rank-table th,
+.rank-table td {
+  padding: 8px 4px;
+}
+.rank-table tbody th {
+  font-weight: 500;
+  min-width: 0;
+}
+.rank-table tbody a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rank-table tbody a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-table tbody a .ico {
+  flex: none;
+}
+.rank-pos {
+  font-family: var(--font-figure);
+  font-size: 17px;
+  color: var(--ink-3);
+}
+.rank-first .rank-pos {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.rank-abs,
+.rank-pct,
+.rank-sub {
+  display: block;
+}
+.rank-abs {
+  font-family: var(--font-figure);
+  font-size: 15px;
+}
+.rank-pct,
+.rank-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- annual review ---------- */
+.year-picker a {
+  padding: 6px 12px;
+  text-decoration: none;
+  color: var(--ink-2);
+  border-radius: calc(var(--r-ctl) - 2px);
+}
+.year-picker a[aria-current='page'] {
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.year-partial {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--r-ctl);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: 13.5px;
+}
+.year-partial .ico {
+  flex: none;
+  margin-top: 1px;
+}
+.year-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+.year-card {
+  grid-column: span 2;
+  min-width: 0;
+  animation: year-in 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.year-card:nth-child(2) { animation-delay: 0.1s; }
+.year-card:nth-child(3) { animation-delay: 0.2s; }
+.year-card:nth-child(4) { animation-delay: 0.3s; }
+.year-card:nth-child(5) { animation-delay: 0.4s; }
+.year-card:nth-child(6) { animation-delay: 0.5s; }
+.year-wide {
+  grid-column: span 3;
+}
+.year-card:last-child {
+  grid-column: 1 / -1;
+}
+.year-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-2);
+  margin-bottom: 10px;
+}
+.year-big .fig {
+  font-size: clamp(30px, 5vw, 46px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.year-hero {
+  border-color: var(--accent);
+}
+.year-hero .fig {
+  color: var(--accent-ink);
+}
+.year-mid {
+  font-size: 20px;
+  font-weight: 600;
+}
+.year-sub {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.year-video {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.year-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+}
+.year-chart line {
+  stroke: var(--axis);
+}
+.year-chart text {
+  fill: var(--tick);
+  font-size: 10px;
+  text-anchor: middle;
+}
+.year-bar {
+  fill: var(--accent);
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: year-grow 0.7s 0.5s ease-out both;
+}
+.year-bar.neg {
+  fill: var(--neg);
+  transform-origin: top;
+}
+.year-accounts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.year-accounts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+.year-accounts a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.year-accounts .ico {
+  flex: none;
+}
+.year-gain {
+  flex: none;
+  text-align: right;
+  font-family: var(--font-figure);
+  font-size: 17px;
+}
+.year-gain small {
+  display: block;
+  font-family: var(--font-text);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+@keyframes year-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes year-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (max-width: 760px) {
+  .year-card,
+  .year-wide {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .year-card,
+  .year-bar {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .year-bar {
+    fill: CanvasText;
+  }
+}

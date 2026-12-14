@@ -6,7 +6,7 @@ import http from 'node:http';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { phoneHtml, assetFor, MIME } from './phone-web.mjs';
+import { phoneHtml, phoneBackgroundHtml, assetFor, MIME } from './phone-web.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2]) || 4399;
@@ -37,7 +37,10 @@ const NATIVE_JS = `// Simulated window.Native (the Java bridge), synchronous lik
     fsList: function (p) { return call('list', { p: p }); },
     fsStat: function (p) { return call('stat', { p: p }); },
     saveFile: function (name, mime, b64) { call('save', { name: name, mime: mime }, b64); console.log('[sim] fichier enregistré : ' + name); },
-    version: function () { return 0; }
+    version: function () { return 0; },
+    // widgets and background reading: only shown in the console ( /phone/background.html )
+    setWidget: function (json) { window.__widget = JSON.parse(json); console.log('[sim] widget : ' + json); },
+    backgroundDone: function () { window.__backgroundDone = true; console.log('[sim] relevé en arrière-plan terminé'); }
   };
 })();
 `;
@@ -126,6 +129,10 @@ http
     if (asset === 'phone.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(phoneHtml(readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), { extraHead: '<script src="/__sim/native.js"></script>\n    ' }));
+    }
+    if (asset === 'phone/background.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(phoneBackgroundHtml().replace('<script type="importmap">', '<script src="/__sim/native.js"></script>\n<script type="importmap">'));
     }
     const source = asset && (asset.startsWith('phone/') ? path.join(ROOT, 'android', 'web', asset) : path.join(ROOT, asset));
     if (!source || !existsSync(source) || !statSync(source).isFile()) return res.writeHead(404).end('Not found');

@@ -33,7 +33,7 @@ public class WidgetConfig extends Activity {
     final List<String> ids = new ArrayList<>();
     List<String> names = new ArrayList<>();
     ids.add("");
-    names.add("Le plus gros compte (automatique)");
+    names.add(StatsWidget.text(this, "biggest_account"));
     try {
       JSONArray rows = StatsWidget.rows(this);
       for (int i = 0; i < rows.length(); i++) {
@@ -43,7 +43,7 @@ public class WidgetConfig extends Activity {
     } catch (Exception ignored) {
       // unreadable: only the automatic choice
     }
-    if (ids.size() == 1) Toast.makeText(this, "Ouvre d’abord l’app pour choisir un compte.", Toast.LENGTH_LONG).show();
+    if (ids.size() == 1) Toast.makeText(this, StatsWidget.text(this, "open_app_first"), Toast.LENGTH_LONG).show();
     ListView list = new ListView(this);
     list.setFitsSystemWindows(true);
     list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
@@ -55,7 +55,7 @@ public class WidgetConfig extends Activity {
         finish();
       }
     });
-    setTitle("Quel compte afficher ?");
+    setTitle(StatsWidget.text(this, "which_account"));
     setContentView(list);
   }
 }

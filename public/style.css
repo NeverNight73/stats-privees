@@ -33,6 +33,7 @@
   --err-ink: #8a1f1f;
   --yt: #e5322d;
   --tt: #12a5b0;
+  --tw: #8b4fd9;
   /* charts */
   --surface: var(--panel);
   --grid: #e6e9ee;
@@ -86,6 +87,7 @@
     --err-bg: #3b1a1d;
     --err-ink: #f5b3b3;
     --tt: #3cd0da;
+    --tw: #b794f6;
     --grid: #232b39;
     --axis: #343e51;
     --tick: #8e98aa;
@@ -131,6 +133,7 @@
   --err-bg: #3b1a1d;
   --err-ink: #f5b3b3;
   --tt: #3cd0da;
+  --tw: #b794f6;
   --grid: #232b39;
   --axis: #343e51;
   --tick: #8e98aa;
@@ -804,6 +807,44 @@ p {
 }
 .p-tiktok {
   --pc: var(--tt);
+}
+.p-twitch {
+  --pc: var(--tw);
+}
+
+/* ---------- Twitch live state ---------- */
+.live-chip {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.live-chip.on {
+  color: var(--down);
+}
+.live-chip.on::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.live-facts dt {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.live-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .handle {
   color: var(--ink-3);

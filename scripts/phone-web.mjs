@@ -33,6 +33,11 @@ export function phoneHtml(indexHtml, { extraHead = '' } = {}) {
     .replace('Sur cet ordinateur', 'Sur ce téléphone');
 }
 
+/** The page without a screen (RefreshJob.java): only the engine, no interface. */
+export function phoneBackgroundHtml() {
+  return `<!doctype html>\n<meta charset="utf-8">\n<script type="importmap">${JSON.stringify(IMPORT_MAP)}</script>\n<script type="module" src="/phone/boot.js"></script>\n`;
+}
+
 const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 
 /** Files copied into the APK, as [source path, path inside assets/web/]. */

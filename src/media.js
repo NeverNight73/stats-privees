@@ -17,6 +17,12 @@ export function sniffImage(buf) {
   return null;
 }
 
+/** SHA-256 in hex. Web Crypto: the same code runs on the PC and in the phone app. */
+export async function imageHash(bytes) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function createMedia(dir, net) {
   await mkdir(dir, { recursive: true });
 
@@ -26,6 +32,15 @@ export async function createMedia(dir, net) {
     try {
       const s = await stat(file);
       return { age: Date.now() - s.mtimeMs, size: s.size };
+    } catch {
+      return null;
+    }
+  }
+
+  async function download(url) {
+    try {
+      const { body } = await net.buffer(url, { headers: { accept: 'image/avif,image/webp,image/*,*/*;q=0.8' } });
+      return sniffImage(body) && body.length <= MAX_IMAGE_BYTES ? body : null;
     } catch {
       return null;
     }
@@ -44,12 +59,23 @@ export async function createMedia(dir, net) {
     if (have && info.age < maxAgeMs && info.size <= MAX_IMAGE_BYTES) return name;
     if (!url) return have ? name : null;
     try {
-      const { body } = await net.buffer(url, { headers: { accept: 'image/avif,image/webp,image/*,*/*;q=0.8' } });
-      if (!sniffImage(body) || body.length > MAX_IMAGE_BYTES) return have ? name : null;
+      const body = await download(url);
+      if (!body) return have ? name : null;
       await writeFile(file, body);
       return name;
     } catch {
       return have ? name : null;
+    }
+  }
+
+  /** Store already downloaded bytes under `key`. @returns file name, or null. */
+  async function save(key, body) {
+    const name = fileFor(key);
+    try {
+      await writeFile(path.join(dir, name), body);
+      return name;
+    } catch {
+      return null;
     }
   }
 
@@ -63,11 +89,14 @@ export async function createMedia(dir, net) {
     }
   }
 
+  /** Without reading it: called for every video at every reading. */
+  const has = async (name) => NAME_RE.test(name) && (await fileInfo(path.join(dir, name))) !== null;
+
   async function removeByPrefix(prefix) {
     const safe = fileFor(prefix).replace(/\.img$/, '');
     const files = await readdir(dir).catch(() => []);
     await Promise.all(files.filter((f) => f.startsWith(safe)).map((f) => unlink(path.join(dir, f)).catch(() => {})));
   }
 
-  return { cache, read, removeByPrefix, fileFor };
+  return { cache, download, save, read, has, removeByPrefix, fileFor };
 }

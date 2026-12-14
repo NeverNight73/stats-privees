@@ -1,15 +1,22 @@
 // Fetch accounts, store snapshots, run the periodic auto-refresh.
 import { fetchYouTube, parseYouTubeInput } from './youtube.js';
 import { fetchTikTok, parseTikTokInput } from './tiktok.js';
+import { fetchTwitch, parseTwitchInput } from './twitch.js';
 import { UserError, sleep } from './util.js';
 import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders } from './alerts.js';
 import { parseVideoInput, fetchVideo } from './watch.js';
 import { lastWith } from '../public/lib/metrics.js';
+import { imageHash } from './media.js';
 
 const MIN = 60000;
 const DAY = 86400000;
 const HOUR = 3600000;
 const MAX_TIMER_MS = 15 * MIN;
+/** Twitch is read through a rate-limited third party: never more often than this automatically. */
+export const TWITCH_MIN_MS = 5 * MIN;
+/** Thumbnails are compared once a day, on videos published less than 30 days ago. */
+const THUMB_CHECK_MS = DAY;
+const THUMB_WATCHED_MS = 30 * DAY;
 /** Recent videos are re-read at most this often; readings in between only fetch the counters. */
 export const VIDEO_REFRESH_MS = 30 * MIN;
 
@@ -19,7 +26,7 @@ export const VIDEO_REFRESH_MS = 30 * MIN;
  * that just showed a captcha) and at most 1 h.
  */
 export function accountDueAt(account, hours) {
-  const interval = hours * HOUR;
+  const interval = Math.max(hours * HOUR, account.platform === 'twitch' ? TWITCH_MIN_MS : 0);
   const ok = Date.parse(account.lastRefresh ?? '') || 0;
   const failed = account.lastError ? Date.parse(account.lastError.at) || 0 : 0;
   return failed > ok ? failed + Math.min(Math.max(interval, 5 * MIN), HOUR) : ok + interval;
@@ -76,7 +83,8 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   let timer = null;
   let nextRunAt = null;
 
-  function fetchFor(platform, ref, { light = false } = {}) {
+  function fetchFor(platform, ref, { light = false, avatar = true } = {}) {
+    if (platform === 'twitch') return fetchTwitch(ref, net, { avatar });
     if (platform === 'youtube') return fetchYouTube(ref, net, { withVideos: !light });
     if (platform === 'tiktok') {
       return fetchTikTok(ref, net, { detailed: store.settings.tiktokDetailed, delayMs: tiktokDelayMs, withVideos: !light });
@@ -91,13 +99,53 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     return Number.isFinite(last) && Date.now() - last < VIDEO_REFRESH_MS;
   }
 
+  /**
+   * Cached thumbnail of a video, compared by content: YouTube keeps the same address when the
+   * image changes, TikTok changes the address on every reading.
+   * @param prev the stored video, if any
+   * @param src where the address comes from: images of different sources are never compared
+   * @returns {Promise<{thumb: string|null, thumbHash?: string, thumbAt?: string, thumbSrc?: string, thumbChange?: {from: string, to: string}}>}
+   */
+  async function trackThumb(prev, { url, key, src, published, t }) {
+    const stored = prev?.thumb && (await media.has(prev.thumb)) ? prev.thumb : null;
+    const now = Date.parse(t);
+    const watched = url && published && now - Date.parse(published) < THUMB_WATCHED_MS;
+    const thumb = stored ?? (await media.cache(url, key));
+    if (!watched || now - Date.parse(prev?.thumbAt ?? '') < THUMB_CHECK_MS) return { thumb };
+    // TikTok detail page unreadable this time: its fallback cover is another image file
+    if (src === 'e' && prev?.thumbSrc === 'd' && store.settings.tiktokDetailed) return { thumb };
+    if (!thumb) return { thumb };
+    // nothing was stored: the image just cached is this reading's one, no second request
+    const fresh = stored ? await media.download(url) : (await media.read(thumb))?.buf;
+    if (!fresh) return { thumb, thumbAt: t };
+    const hash = await imageHash(fresh);
+    const state = { thumb, thumbHash: hash, thumbAt: t, thumbSrc: src };
+    const versioned = `${key}_${hash.slice(0, 12)}`;
+    if (hash === prev?.thumbHash && prev.thumbSrc === src) {
+      return stored ? state : { ...state, thumb: (await media.save(versioned, fresh)) ?? thumb };
+    }
+    // no comparable reference (older data, other source): replace the reference silently
+    if (!prev?.thumbHash || prev.thumbSrc !== src) {
+      // a recorded change may point to the current file: only overwrite it when none can
+      return { ...state, thumb: (await media.save(prev?.thumbHash ? versioned : key, fresh)) ?? thumb };
+    }
+    // the old file stays, to show the image as it was before
+    const next = await media.save(versioned, fresh);
+    if (!next) return { thumb };
+    return { ...state, thumb: next, thumbChange: { from: stored, to: next } };
+  }
+
   /** @returns {Promise<boolean>} false when the account was deleted/replaced meanwhile (nothing written). */
   async function applyResult(account, r, t, { light = false } = {}) {
     const avatar = await media.cache(r.avatarUrl, `${account.id}_avatar`, { maxAgeMs: DAY });
-    const videos = await mapLimit(r.videos, 4, async ({ thumbUrl, ...v }) => ({
-      ...v,
-      thumb: await media.cache(thumbUrl, `${account.id}_v_${v.id}`),
-    }));
+    const known = new Map(store.videos(account.id).map((v) => [v.id, v]));
+    const videos = await mapLimit(r.videos, 4, async ({ thumbUrl, ...v }) => {
+      const prev = known.get(v.id);
+      // TikTok: likes are only known when the video's own page was read
+      const src = account.platform === 'youtube' ? 'y' : v.stats?.likes != null ? 'd' : 'e';
+      const published = v.published ?? prev?.published;
+      return { ...v, ...(await trackThumb(prev, { url: thumbUrl, key: `${account.id}_v_${v.id}`, src, published, t })) };
+    });
     // Downloads take time: the account may have been deleted or replaced by an import.
     if (store.getAccount(account.id) !== account) {
       if (!store.getAccount(account.id)) await media.removeByPrefix(`${account.id}_`).catch(() => {});
@@ -110,6 +158,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     account.meta = r.meta;
     account.lastRefresh = t;
     account.lastError = null;
+    if (account.platform === 'twitch') account.live = r.live;
     if (avatar) account.avatar = avatar;
     if (!light) {
       account.lastVideoRefresh = t;
@@ -156,8 +205,11 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   }
 
   async function addAccount(platform, input) {
-    if (platform !== 'youtube' && platform !== 'tiktok') throw new UserError('Choisis YouTube ou TikTok.');
-    const ref = platform === 'youtube' ? parseYouTubeInput(input) : parseTikTokInput(input);
+    const parse = { youtube: parseYouTubeInput, tiktok: parseTikTokInput, twitch: parseTwitchInput }[platform];
+    if (!parse) throw new UserError('Choisis YouTube ou TikTok.');
+    const ref = parse(input);
+    // Twitch: the login is the identifier, so no request is spent on an account already followed.
+    if (platform === 'twitch' && store.getAccount(`twitch-${ref.value}`)) throw new UserError(`${ref.value} est déjà suivi.`, 409);
     let r;
     try {
       r = await fetchFor(platform, ref);
@@ -171,6 +223,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     if (store.getAccount(id)) throw new UserError(`${r.name} est déjà suivi.`, 409);
     const t = new Date().toISOString();
     const account = { id, platform, key: r.key, ref: r.ref, addedAt: t, name: r.name };
+    if (platform === 'twitch') account.avatarAt = t;
     store.addAccount(account);
     try {
       await applyResult(account, r, t);
@@ -187,12 +240,13 @@ export function createTracker({ store, net, media, log = console, betweenAccount
 
   // ---------- followed videos ----------
   async function applyVideo(w, r, t) {
-    const thumb = await media.cache(r.thumbUrl, `watch_${w.id}`);
+    const src = w.platform === 'youtube' ? 'y' : 'd';
+    const thumb = await trackThumb(w, { url: r.thumbUrl, key: `watch_${w.id}`, src, published: r.published ?? w.published, t });
     if (store.getWatch(w.id) !== w) return false;
+    store.applyWatchMedia(w.id, { ...thumb, title: r.title, stats: r.stats }, t);
     Object.assign(w, {
       ref: r.ref,
       url: r.url,
-      title: r.title,
       author: r.author,
       accountKey: r.accountKey,
       published: r.published ?? w.published,
@@ -202,7 +256,6 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       lastRefresh: t,
       lastError: null,
     });
-    if (thumb) w.thumb = thumb;
     const prevViews = w.history.length ? w.history[w.history.length - 1].views : null;
     store.addWatchPoint(w.id, t, r.stats);
     const m = store.settings.alerts.milestone ? crossedMilestone(prevViews, r.stats.views) : null;
@@ -280,15 +333,19 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       const account = store.getAccount(id);
       if (!account) throw new UserError('Compte inconnu.', 404);
       try {
-        const light = wantsLight(account, full);
+        const twitch = account.platform === 'twitch';
+        const light = !twitch && wantsLight(account, full);
+        // The picture is one more request: once a day is enough.
+        const avatar = twitch && !(Date.now() - Date.parse(account.avatarAt ?? '') < DAY);
         let r;
         try {
-          r = await fetchFor(account.platform, account.ref, { light });
+          r = await fetchFor(account.platform, account.ref, { light, avatar });
         } catch (err) {
           report(account.platform, err);
           throw err;
         }
         report(account.platform);
+        if (avatar && r.live) account.avatarAt = new Date().toISOString();
         if (String(r.key) !== String(account.key)) {
           throw new UserError(`Le pseudo ${account.handle} appartient maintenant à un autre compte. Supprime et rajoute le compte.`, 409);
         }

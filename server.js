@@ -634,7 +634,7 @@ export async function createApp({
   }
 
   // The Android app is public on the Wi-Fi: a phone downloads it before it can sign in.
-  const PUBLIC_WHEN_SIGNED_OUT = new Set(['/login.html', '/login.js', '/style.css', '/favicon.svg', ...Object.keys(APK_FILES)]);
+  const PUBLIC_WHEN_SIGNED_OUT = new Set(['/login.html', '/login.js', '/style.css', '/favicon.svg', '/lib/i18n.js', '/lib/i18n-en.js', '/lib/i18n-server.js', ...Object.keys(APK_FILES)]);
   async function handle(req, res) {
     if (!isTrusted(req, new Set(lanServers.keys()))) return send(res, 403, 'Forbidden', { 'content-type': 'text/plain' });
     const url = new URL(req.url, 'http://localhost');

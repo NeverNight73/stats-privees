@@ -22,13 +22,13 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-    <receiver android:name=".StatsWidget" android:exported="true" android:label="Statistique Réseaux : liste">
+    <receiver android:name=".StatsWidget" android:exported="true" android:label="@string/widget_list_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
     </receiver>
-    <receiver android:name=".StatsWidgetSmall" android:exported="true" android:label="Statistique Réseaux : compteur">
+    <receiver android:name=".StatsWidgetSmall" android:exported="true" android:label="@string/widget_counter_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
@@ -39,5 +39,6 @@
         <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
       </intent-filter>
     </activity>
+    <service android:name=".RefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
   </application>
 </manifest>

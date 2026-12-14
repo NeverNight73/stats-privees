@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { phoneHtml, webFiles } from './phone-web.mjs';
+import { phoneHtml, phoneBackgroundHtml, webFiles } from './phone-web.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PACKAGE = 'fr.statsprivees.app';
@@ -149,6 +149,8 @@ export async function buildApk({ root = ROOT, out = path.join(root, 'apk') } = {
     copyFileSync(src, to);
   }
   writeFileSync(path.join(assets, 'web', 'phone.html'), phoneHtml(readFileSync(path.join(root, 'public', 'index.html'), 'utf8')));
+  mkdirSync(path.join(assets, 'web', 'phone'), { recursive: true });
+  writeFileSync(path.join(assets, 'web', 'phone', 'background.html'), phoneBackgroundHtml());
 
   await writeIcons(res, root);
   const extra = path.join(root, 'android', 'res'); // the home screen widget

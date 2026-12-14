@@ -1,6 +1,7 @@
 // Dependency-free SVG charts: line (with crosshair tooltip), columns (per-bar tooltip), sparkline.
 // Colors come from CSS classes (.s1 … .s8 set --c), so light/dark themes swap in CSS only.
 import { esc, axisLabels } from './format.js';
+import { t as tr, locale } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const HOUR = 3600000;
@@ -58,10 +59,10 @@ function timeTicks(t0, t1, width) {
   }
   const fmt =
     step < DAY
-      ? (x) => new Date(x).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      ? (x) => new Date(x).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
       : span > 300 * DAY
-        ? (x) => new Date(x).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' })
-        : (x) => new Date(x).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+        ? (x) => new Date(x).toLocaleDateString(locale(), { month: 'short', year: '2-digit' })
+        : (x) => new Date(x).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
   return out.map((x) => ({ t: x, label: fmt(x) }));
 }
 
@@ -132,7 +133,7 @@ export function lineChart(el, o) {
     el.replaceChildren();
     const all = series.flatMap((s) => s.points);
     if (!all.length) {
-      el.innerHTML = '<p class="chart-empty">Pas encore de données sur cette période.</p>';
+      el.innerHTML = `<p class="chart-empty">${tr('Pas encore de données sur cette période.')}</p>`;
       return;
     }
     let t0 = Math.min(...all.map((p) => p.t));
@@ -235,7 +236,7 @@ export function lineChart(el, o) {
             `<div class="tip-row">${series.length > 1 ? `<span class="key s${s.slot}"></span>` : ''}<span class="tip-name">${esc(s.name)}</span><b>${esc(tipFormat(p.v, p))}</b></div>`,
         )
         .join('');
-      const when = new Date(ref.t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const when = new Date(ref.t).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       const pinned = shownMarks.filter((mk) => sameDay(mk.t, ref.t) || (pointerX !== null && Math.abs(sx(mk.t) - pointerX) <= 8));
       tip.innerHTML = `<div class="tip-date">${esc(when)}</div>${rows}${notesHtml(pinned)}`;
       placeTip(el, tip, cx, MT);
@@ -287,7 +288,7 @@ export function columnChart(el, o) {
     ariaLabel = '',
     slot = 1,
     labelFormat,
-    emptyText = 'Il faut au moins deux jours de relevés pour voir les gains quotidiens.',
+    emptyText = tr('Il faut au moins deux jours de relevés pour voir les gains quotidiens.'),
     marks = [],
   } = o;
   el.classList.add('chart');
@@ -319,7 +320,7 @@ export function columnChart(el, o) {
       svgEl('text', { x: ML - 8, y: yy, class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'middle' }, svg).textContent = tickLabels[i];
     });
     const base = sy(0);
-    const fmtDay = labelFormat ?? ((t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }));
+    const fmtDay = labelFormat ?? ((t) => new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }));
     const every = Math.max(1, Math.ceil(70 / band));
     const tip = document.createElement('div');
     tip.className = 'tip';
@@ -336,7 +337,7 @@ export function columnChart(el, o) {
       const showBar = () => {
         bars.forEach((b) => b.classList.remove('active'));
         g.classList.add('active');
-        tip.innerHTML = `<div class="tip-date">${esc(new Date(p.t).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}</div><div class="tip-row"><b>${esc(tipFormat(p.v, p))}</b></div>${notesHtml(dayNotes)}`;
+        tip.innerHTML = `<div class="tip-date">${esc(new Date(p.t).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}</div><div class="tip-row"><b>${esc(tipFormat(p.v, p))}</b></div>${notesHtml(dayNotes)}`;
         placeTip(el, tip, x + bw / 2, MT);
       };
       hit.addEventListener('pointerenter', showBar);

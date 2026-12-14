@@ -112,7 +112,7 @@ export function createHealth({ store, net, log = console, now = () => Date.now()
   /** Daily reading of the reference accounts, for the platforms the user follows. */
   function check({ force = false } = {}) {
     if (running) return running;
-    const used = new Set([...store.listAccounts().map((a) => a.platform), ...store.watchList().map((w) => w.platform)]);
+    const used = new Set([...store.listAccounts().map((a) => a.platform), ...store.watchList().map((w) => w.platform)].filter((p) => PLATFORMS.includes(p)));
     const last = Date.parse(store.health.lastCheckAt ?? '');
     const due = force || !Number.isFinite(last) || now() - last >= CHECK_EVERY_MS;
     if (!due || !used.size) return Promise.resolve(store.health);

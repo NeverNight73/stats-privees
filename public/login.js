@@ -1,4 +1,15 @@
 // Sign-in page used from a phone on the home Wi-Fi.
+import { t } from './lib/i18n.js';
+import { translateServer } from './lib/i18n-server.js';
+
+// Static texts of login.html.
+const text = (selector, value) => (document.querySelector(selector).textContent = value);
+document.title = t('Connexion · Statistique Réseaux');
+text('.login-card .muted', t('Entre le mot de passe choisi sur l’ordinateur.'));
+text('.field span', t('Mot de passe'));
+text('#login-btn', t('Se connecter'));
+text('#apk-link', t('Installer l’app Android'));
+
 const form = document.getElementById('login-form');
 
 // Offer the Android app (built with npm run build:apk) in the phone's browser, not inside the app.
@@ -9,7 +20,7 @@ if (/Android/i.test(navigator.userAgent) && !/StatsPriveesApp\//.test(navigator.
       if (!v) return;
       document.getElementById('apk-link').hidden = false;
       const hint = document.getElementById('apk-hint');
-      hint.textContent = `Version ${v.versionName}, ${Math.round(v.size / 1024)} Ko. Android demandera d’autoriser l’installation depuis ton navigateur.`;
+      hint.textContent = t('Version {version}, {size} Ko. Android demandera d’autoriser l’installation depuis ton navigateur.', { version: v.versionName, size: Math.round(v.size / 1024) });
       hint.hidden = false;
     })
     .catch(() => {});
@@ -32,9 +43,9 @@ form.addEventListener('submit', async (e) => {
       return;
     }
     const data = await res.json().catch(() => null);
-    error.textContent = data?.error || 'Connexion impossible.';
+    error.textContent = translateServer(data?.error) || t('Connexion impossible.');
   } catch {
-    error.textContent = 'L’ordinateur ne répond pas : vérifie que Statistique Réseaux tourne et que tu es sur le même Wi-Fi.';
+    error.textContent = t('L’ordinateur ne répond pas : vérifie que Statistique Réseaux tourne et que tu es sur le même Wi-Fi.');
   }
   btn.disabled = false;
 });

@@ -21,9 +21,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {number} [opts.retries]
  */
 export function createNet({ fetchImpl = globalThis.fetch, timeoutMs = 20000, retries = 1, retryDelayMs = 1200 } = {}) {
-  async function request(url, { headers = {}, as = 'text' } = {}) {
+  async function request(url, { headers = {}, as = 'text', retries: max = retries } = {}) {
     let lastErr;
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    for (let attempt = 0; attempt <= max; attempt++) {
       try {
         const res = await fetchImpl(url, {
           headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...headers },
@@ -46,7 +46,7 @@ export function createNet({ fetchImpl = globalThis.fetch, timeoutMs = 20000, ret
       } catch (err) {
         lastErr = err;
         const retryable = err instanceof FetchError ? err.retryable : true;
-        if (!retryable || attempt === retries) break;
+        if (!retryable || attempt === max) break;
         await wait(retryDelayMs * (attempt + 1));
       }
     }

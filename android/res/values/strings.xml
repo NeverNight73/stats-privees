@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget_empty_list">Ouvre l’app pour afficher tes abonnés.</string>
+  <string name="widget_empty_small">Ouvre l’app</string>
+  <string name="widget_list_label">Statistique Réseaux : liste</string>
+  <string name="widget_counter_label">Statistique Réseaux : compteur</string>
+  <string name="locale">fr-FR</string>
+  <string name="followers">abonnés</string>
+  <string name="gain_week">%1$s en 7 jours</string>
+  <string name="updated_at">Relevé %1$s</string>
+  <string name="list_title">Abonnés · %1$s</string>
+  <string name="date_time">d MMM HH:mm</string>
+  <string name="biggest_account">Le plus gros compte (automatique)</string>
+  <string name="open_app_first">Ouvre d’abord l’app pour choisir un compte.</string>
+  <string name="which_account">Quel compte afficher ?</string>
+  <string name="cannot_save_here">Impossible d’enregistrer ce fichier sur ce téléphone.</string>
+  <string name="cannot_pick_folder">Impossible de choisir un dossier sur ce téléphone.</string>
+  <string name="file_saved">Fichier enregistré.</string>
+  <string name="save_failed">Enregistrement impossible.</string>
+  <string name="folder_refused">Ce dossier ne peut pas être utilisé.</string>
+  <string name="no_app_for_link">Aucune application pour ouvrir ce lien.</string>
+</resources>

@@ -65,7 +65,7 @@ describe('phone runtime: Node stand-ins', () => {
       await assert.rejects(phoneRead('/data/db.json', 'utf8'), { code: 'EIO' });
       globalThis.window.Native.fsRead = () => null;
       await assert.rejects(phoneRead('/data/db.json', 'utf8'), { code: 'ENOENT' });
-      const java = await readFile(path.join(ROOT, 'android', 'src', 'fr', 'statsprivees', 'app', 'MainActivity.java'), 'utf8');
+      const java = await readFile(path.join(ROOT, 'android', 'src', 'fr', 'statsprivees', 'app', 'EngineHost.java'), 'utf8');
       assert.match(java, /return "!EIO:" \+/);
     } finally {
       globalThis.window = realWindow;

@@ -2,6 +2,7 @@
 
 Statistiques **YouTube** et **TikTok** sur ton ordinateur, **sans clé API, sans compte, sans abonnement**.
 L’app lit les pages publiques (comme un navigateur), garde un historique local et trace l’évolution.
+Chaînes **Twitch** aussi (abonnés et direct), via le service tiers [decapi.me](https://decapi.me), qui voit les chaînes suivies et ton adresse IP.
 
 ## Lancer
 
@@ -65,8 +66,14 @@ L’app « Statistique Réseaux » **autonome** pour téléphone Android (7 ou p
 - **Comparer deux périodes** : cette semaine / la semaine dernière, ce mois / le mois dernier, 30 jours / les 30 d’avant, il y a un an. Toujours à durée égale.
 - **Page Personnaliser** : couleur d’accent, style, clair / sombre, zoom, coins, chiffres, affichage compact.
 - **Sauvegarde automatique** (Réglages › Sauvegarde) : une fois par jour ou par semaine dans un dossier choisi, avec la copie précédente. Sur PC comme sur Android (app ouverte). Un dossier synchronisé envoie les données sur internet.
-- **Widgets Android** : un compteur (compte au choix) et une liste de 4 comptes avec les gains sur 7 jours ; ils se mettent à jour quand l’app est ouverte.
+- **Widgets Android** : un compteur (compte au choix) et une liste de 4 comptes avec les gains sur 7 jours ; ils se mettent à jour même app fermée : environ une fois par heure, les comptes dus (délai choisi dans Réglages) sont relevés. En veille, Android peut retarder.
 - **État des lecteurs** (Réglages) : chaque relevé sert de test, et une fois par jour l’app lit un grand compte public (@YouTube, @tiktok). Après 3 pages illisibles de suite, une alerte « les chiffres ne s’actualisent plus » part (et une autre quand ça remarche) ; un bandeau s’affiche sur la vue d’ensemble.
+- **Classement par groupe** : Mes comptes et Concurrents, gain sur 7 ou 30 jours.
+- **Titres et miniatures** : chaque changement est noté, avec les vues par jour avant et après (un lien, pas une preuve).
+- **Bilan de l’année** : abonnés gagnés, meilleur mois, meilleure vidéo.
+- **Recherche rapide** : Ctrl+K ou le bouton loupe.
+- **Mode écran** : grands compteurs en plein écran, pour un deuxième moniteur.
+- **Anglais** : langue choisie dans Personnaliser. Les exports CSV et l’icône Windows restent en français.
 
 ## Données disponibles sans API
 

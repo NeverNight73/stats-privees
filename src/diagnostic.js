@@ -5,7 +5,7 @@
 export function redact(line) {
   return String(line)
     .replace(/([A-Za-z]:\\Users\\|\/Users\/|\/home\/)[^\\/\s]+/g, '$1***')
-    .replace(/\b(youtube|tiktok)-[\w-]{3,}/gi, '$1-***')
+    .replace(/\b(youtube|tiktok|twitch)-[\w-]{3,}/gi, '$1-***')
     .replace(/@[\w.-]{2,}/g, '@***')
     .replace(/https?:\/\/(?!127\.0\.0\.1|localhost)\S+/gi, 'http://***')
     .replace(/\b(?!127\.)\d{1,3}(\.\d{1,3}){3}\b/g, '*.*.*.*');
@@ -22,7 +22,7 @@ export function diagnosticText({ version, platform, node, accounts, watched, hea
     `Statistique Réseaux — diagnostic du ${now.toISOString()}`,
     `Version ${version} · ${platform} · Node ${node}`,
     '',
-    `Comptes : ${count('youtube')} YouTube, ${count('tiktok')} TikTok · vidéos suivies : ${watched}`,
+    `Comptes : ${count('youtube')} YouTube, ${count('tiktok')} TikTok${count('twitch') ? `, ${count('twitch')} Twitch` : ''} · vidéos suivies : ${watched}`,
     `Relevés toutes les ${settings.autoRefreshHours} h · historique conservé : ${settings.keepDays ? `${settings.keepDays} j` : 'tout'}`,
     `Lecteur ${reader('youtube')}`,
     `Lecteur ${reader('tiktok')}`,

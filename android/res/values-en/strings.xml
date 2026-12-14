@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget_empty_list">Open the app to show your followers.</string>
+  <string name="widget_empty_small">Open the app</string>
+  <string name="widget_list_label">Statistique Réseaux: list</string>
+  <string name="widget_counter_label">Statistique Réseaux: counter</string>
+  <string name="locale">en-US</string>
+  <string name="followers">followers</string>
+  <string name="gain_week">%1$s in 7 days</string>
+  <string name="updated_at">Updated %1$s</string>
+  <string name="list_title">Followers · %1$s</string>
+  <string name="date_time">MMM d, h:mm a</string>
+  <string name="biggest_account">Biggest account (automatic)</string>
+  <string name="open_app_first">Open the app first to choose an account.</string>
+  <string name="which_account">Which account to show?</string>
+  <string name="cannot_save_here">This file cannot be saved on this phone.</string>
+  <string name="cannot_pick_folder">A folder cannot be chosen on this phone.</string>
+  <string name="file_saved">File saved.</string>
+  <string name="save_failed">Could not save.</string>
+  <string name="folder_refused">This folder cannot be used.</string>
+  <string name="no_app_for_link">No app can open this link.</string>
+</resources>

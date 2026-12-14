@@ -1,6 +1,7 @@
 // Local JSON database (data/db.json). Single process, atomic writes.
 import { readFile, writeFile, rename, mkdir, copyFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { compareTitles, rateBefore, MAX_CHANGES } from '../public/lib/changes.js';
 
 export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0, recapHour: 20, checkUpdates: true };
 /** Hour of the evening recap; 0 = no recap. */
@@ -72,6 +73,47 @@ const MAX_WATCH_POINTS = 3000;
 
 const statsOf = (o) => Object.fromEntries(STAT_KEYS.map((k) => [k, num(o?.[k])]));
 
+/** Title/thumbnail changes: oldest first, capped. Absent in old backups = none. */
+function normalizeChanges(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    const t = isoOrNull(c?.t);
+    if (!t || (c.kind !== 'title' && c.kind !== 'thumb')) continue;
+    const value = (x) => (c.kind === 'title' ? str(x, 300) : typeof x === 'string' && MEDIA_RE.test(x) ? x : null);
+    out.push({ t, kind: c.kind, from: value(c.from), to: value(c.to), views: num(c.views), before: num(c.before) });
+  }
+  return out.sort(byTime).slice(-MAX_CHANGES);
+}
+
+/** What the daily thumbnail comparison needs to remember (see src/tracker.js). */
+function thumbState(v) {
+  const out = {};
+  if (typeof v.thumbHash === 'string' && /^[0-9a-f]{64}$/.test(v.thumbHash)) out.thumbHash = v.thumbHash;
+  if (isoOrNull(v.thumbAt)) out.thumbAt = isoOrNull(v.thumbAt);
+  if (['y', 'd', 'e'].includes(v.thumbSrc)) out.thumbSrc = v.thumbSrc;
+  return out;
+}
+
+/**
+ * Apply the title and thumbnail just read to a video, noting what changed.
+ * Call before the new reading joins the history.
+ * raw = { title?, thumb?, thumbHash?, thumbAt?, thumbSrc?, thumbChange?: {from, to}, stats? }
+ */
+function applyMedia(item, raw, t) {
+  const views = num(raw.stats?.views) ?? item.stats?.views ?? null;
+  const note = (kind, from, to) => {
+    const change = { t, kind, from, to, views, before: rateBefore(item.history, t) };
+    item.changes = normalizeChanges([...(item.changes ?? []), change]);
+  };
+  const { title, changed } = compareTitles(item.title, raw.title);
+  if (changed) note('title', item.title, title);
+  item.title = title;
+  if (raw.thumbChange) note('thumb', raw.thumbChange.from, raw.thumbChange.to);
+  item.thumb = raw.thumb ?? item.thumb ?? null;
+  Object.assign(item, thumbState(raw));
+  item.changes ??= [];
+}
+
 function normalizeWatch(w) {
   if (!w || typeof w.id !== 'string' || !/^(youtube|tiktok)-[\w-]{5,40}$/.test(w.id)) return null;
   if (w.platform !== 'youtube' && w.platform !== 'tiktok') return null;
@@ -98,6 +140,8 @@ function normalizeWatch(w) {
       .filter((h) => h && !Number.isNaN(Date.parse(h.t)))
       .map((h) => ({ t: new Date(h.t).toISOString(), ...statsOf(h) }))
       .sort(byTime),
+    changes: normalizeChanges(w.changes),
+    ...thumbState(w),
   };
 }
 const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea', 'update'];
@@ -224,6 +268,8 @@ function normalizeVideo(v) {
     stats,
     history,
     updatedAt: isoOrNull(v.updatedAt),
+    changes: normalizeChanges(v.changes),
+    ...thumbState(v),
   };
 }
 
@@ -244,10 +290,18 @@ function normalizeNotes(list) {
   return out.sort(byTime).slice(-MAX_NOTES);
 }
 
+/** Twitch: live or not at the last reading; null = unknown. */
+function normalizeLive(l) {
+  const at = isoOrNull(l?.at);
+  if (!at || typeof l.online !== 'boolean') return null;
+  if (!l.online) return { online: false, at };
+  return { online: true, at, since: isoOrNull(l.since), viewers: num(l.viewers), title: str(l.title, 300), category: str(l.category, 300) };
+}
+
 /** Keep only known fields with the right types (protects the UI from odd/old backup files). */
 function normalizeAccount(a) {
   if (!a || typeof a.id !== 'string' || !/^[\w-]{3,140}$/.test(a.id)) return null;
-  if (a.platform !== 'youtube' && a.platform !== 'tiktok') return null;
+  if (!['youtube', 'tiktok', 'twitch'].includes(a.platform)) return null;
   if (!a.ref || typeof a.ref.kind !== 'string' || typeof a.ref.value !== 'string' || !a.ref.value) return null;
   const meta = a.meta && typeof a.meta === 'object' ? a.meta : {};
   return {
@@ -286,6 +340,7 @@ function normalizeAccount(a) {
           }
         : null,
     notes: normalizeNotes(a.notes),
+    ...(a.platform === 'twitch' ? { live: normalizeLive(a.live), avatarAt: isoOrNull(a.avatarAt) } : {}),
   };
 }
 
@@ -411,8 +466,15 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
       const times = new Set(target.snapshots[acc.id].map((s) => s.t));
       for (const s of incoming.snapshots[acc.id]) if (!times.has(s.t)) target.snapshots[acc.id].push(s);
       target.snapshots[acc.id].sort(byTime);
-      const ids = new Set(target.videos[acc.id].map((v) => v.id));
-      for (const v of incoming.videos[acc.id]) if (!ids.has(v.id)) target.videos[acc.id].push(v);
+      const byId = new Map(target.videos[acc.id].map((v) => [v.id, v]));
+      for (const v of incoming.videos[acc.id]) {
+        const cur = byId.get(v.id);
+        if (!cur) target.videos[acc.id].push(v);
+        else if (v.changes.length) {
+          const all = new Map([...v.changes, ...(cur.changes ?? [])].map((c) => [`${c.t}|${c.kind}`, c]));
+          cur.changes = normalizeChanges([...all.values()]);
+        }
+      }
       existing.notes = normalizeNotes([...(existing.notes ?? []), ...acc.notes]);
     }
   }
@@ -481,12 +543,11 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
           byId.set(raw.id, cur);
           list.push(cur);
         }
-        cur.title = raw.title ?? cur.title ?? '';
+        applyMedia(cur, raw, t);
         cur.url = raw.url ?? cur.url ?? '';
         cur.isShort = Boolean(raw.isShort);
         cur.published = raw.published ?? cur.published ?? null;
         cur.duration = num(raw.duration) ?? cur.duration ?? null;
-        cur.thumb = raw.thumb ?? cur.thumb ?? null;
         const point = { t };
         let any = false;
         for (const k of STAT_KEYS) {
@@ -563,6 +624,11 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
       const before = db.watch.length;
       db.watch = db.watch.filter((w) => w.id !== id);
       return db.watch.length !== before;
+    },
+    /** Title and thumbnail of a followed video; call before addWatchPoint. */
+    applyWatchMedia(id, raw, t) {
+      const w = db.watch.find((x) => x.id === id);
+      if (w) applyMedia(w, raw, t);
     },
     /** New reading of a followed video; identical readings within 15 min are not stored twice. */
     addWatchPoint(id, t, stats) {

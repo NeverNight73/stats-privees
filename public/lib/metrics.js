@@ -1,6 +1,8 @@
 // Pure statistics helpers, shared by the server (Node) and the dashboard (browser).
 // Snapshots are { t: ISO string, followers, views, likes, videos, following } sorted by t.
 
+import { t as tr } from './i18n.js';
+
 export const HOUR = 3600000;
 export const DAY = 24 * HOUR;
 
@@ -138,8 +140,9 @@ export function summarizeVideos(videos, now = Date.now()) {
   };
 }
 
-/** Main "reach" metric: total views on YouTube, total likes on TikTok. */
+/** Main "reach" metric: total views on YouTube, total likes on TikTok; Twitch has none (null). */
 export function reachField(platform) {
+  if (platform === 'twitch') return null;
   return platform === 'youtube' ? 'views' : 'likes';
 }
 
@@ -174,7 +177,7 @@ export function accountSummary(account, snaps, videos) {
   const reach = reachField(account.platform);
   const periods = { d1: DAY, d7: 7 * DAY, d30: 30 * DAY };
   const deltas = {};
-  for (const field of ['followers', reach, 'videos']) {
+  for (const field of ['followers', reach, 'videos'].filter(Boolean)) {
     deltas[field] = {};
     for (const [k, p] of Object.entries(periods)) deltas[field][k] = delta(snaps, field, p);
   }
@@ -266,19 +269,19 @@ export function goalProgress(goal, current, perDay, now = Date.now()) {
 }
 
 // ---------- when to post ----------
-const WEEKDAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const WEEKDAYS = [tr('Dimanche'), tr('Lundi'), tr('Mardi'), tr('Mercredi'), tr('Jeudi'), tr('Vendredi'), tr('Samedi')];
 const SLOTS = [
-  [0, 6, 'Nuit, 0 h – 6 h'],
-  [6, 12, 'Matin, 6 h – 12 h'],
-  [12, 18, 'Après-midi, 12 h – 18 h'],
-  [18, 24, 'Soir, 18 h – 24 h'],
+  [0, 6, tr('Nuit, 0 h – 6 h')],
+  [6, 12, tr('Matin, 6 h – 12 h')],
+  [12, 18, tr('Après-midi, 12 h – 18 h')],
+  [18, 24, tr('Soir, 18 h – 24 h')],
 ];
 const DURATIONS = [
-  [0, 15, 'Moins de 15 s'],
-  [15, 30, '15 à 30 s'],
-  [30, 60, '30 s à 1 min'],
-  [60, 180, '1 à 3 min'],
-  [180, Infinity, 'Plus de 3 min'],
+  [0, 15, tr('Moins de 15 s')],
+  [15, 30, tr('15 à 30 s')],
+  [30, 60, tr('30 s à 1 min')],
+  [60, 180, tr('1 à 3 min')],
+  [180, Infinity, tr('Plus de 3 min')],
 ];
 /** A group needs this many videos before it can be called "best". */
 export const INSIGHT_MIN_VIDEOS = 3;
@@ -295,13 +298,13 @@ export function postingInsights(videos, { platform, now = Date.now() } = {}) {
   if (pool.length && base) {
     const hourOf = (v) => new Date(v.published).getHours();
     const defs = [
-      { id: 'day', title: 'Jour de publication', keyOf: (v) => new Date(v.published).getDay(), order: [1, 2, 3, 4, 5, 6, 0], label: (k) => WEEKDAYS[k] },
-      { id: 'slot', title: 'Heure de publication', keyOf: (v) => SLOTS.findIndex(([a, b]) => hourOf(v) >= a && hourOf(v) < b), order: [0, 1, 2, 3], label: (k) => SLOTS[k][2] },
+      { id: 'day', title: tr('Jour de publication'), keyOf: (v) => new Date(v.published).getDay(), order: [1, 2, 3, 4, 5, 6, 0], label: (k) => WEEKDAYS[k] },
+      { id: 'slot', title: tr('Heure de publication'), keyOf: (v) => SLOTS.findIndex(([a, b]) => hourOf(v) >= a && hourOf(v) < b), order: [0, 1, 2, 3], label: (k) => SLOTS[k][2] },
       platform === 'youtube'
-        ? { id: 'format', title: 'Format', keyOf: (v) => (v.isShort ? 0 : 1), order: [0, 1], label: (k) => (k === 0 ? 'Shorts' : 'Vidéos longues') }
+        ? { id: 'format', title: 'Format', keyOf: (v) => (v.isShort ? 0 : 1), order: [0, 1], label: (k) => (k === 0 ? 'Shorts' : tr('Vidéos longues')) }
         : {
             id: 'format',
-            title: 'Durée',
+            title: tr('Durée'),
             keyOf: (v) => (v.duration == null ? -1 : DURATIONS.findIndex(([a, b]) => v.duration >= a && v.duration < b)),
             order: [0, 1, 2, 3, 4],
             label: (k) => DURATIONS[k][2],
@@ -449,19 +452,19 @@ export function hashtagsOf(title) {
   return [...new Set(tags)].filter((t) => t !== 'shorts' && t !== 'short');
 }
 const TITLE_FEATURES = [
-  { id: 'question', label: 'Une question', test: (t) => t.includes('?') },
-  { id: 'number', label: 'Un chiffre', test: (t) => /\d/.test(t.replace(/#[\p{L}\p{N}_]+/gu, '')) },
-  { id: 'caps', label: 'Un mot en MAJUSCULES', test: (t) => /(?<![\p{L}#])\p{Lu}{3,}(?!\p{L})/u.test(t) },
-  { id: 'emoji', label: 'Un emoji', test: (t) => /\p{Extended_Pictographic}/u.test(t) },
-  { id: 'exclaim', label: 'Un point d’exclamation', test: (t) => t.includes('!') },
-  { id: 'brackets', label: 'Des parenthèses ou crochets', test: (t) => /[([]/.test(t) },
-  { id: 'personal', label: '« Je », « j’ », « mon », « ma »…', test: (t) => /(?<!\p{L})(?:j['’]|(?:je|mon|ma|mes|moi)(?!\p{L}))/iu.test(t) },
-  { id: 'hashtag', label: 'Un hashtag', test: (t) => hashtagsOf(t).length > 0 },
+  { id: 'question', label: tr('Une question'), test: (t) => t.includes('?') },
+  { id: 'number', label: tr('Un chiffre'), test: (t) => /\d/.test(t.replace(/#[\p{L}\p{N}_]+/gu, '')) },
+  { id: 'caps', label: tr('Un mot en MAJUSCULES'), test: (t) => /(?<![\p{L}#])\p{Lu}{3,}(?!\p{L})/u.test(t) },
+  { id: 'emoji', label: tr('Un emoji'), test: (t) => /\p{Extended_Pictographic}/u.test(t) },
+  { id: 'exclaim', label: tr('Un point d’exclamation'), test: (t) => t.includes('!') },
+  { id: 'brackets', label: tr('Des parenthèses ou crochets'), test: (t) => /[([]/.test(t) },
+  { id: 'personal', label: tr('« Je », « j’ », « mon », « ma »…'), test: (t) => /(?<!\p{L})(?:j['’]|(?:je|mon|ma|mes|moi)(?!\p{L}))/iu.test(t) },
+  { id: 'hashtag', label: tr('Un hashtag'), test: (t) => hashtagsOf(t).length > 0 },
 ];
 const TITLE_LENGTHS = [
-  [0, 30, 'Court (moins de 30 caractères)'],
-  [30, 60, 'Moyen (30 à 60 caractères)'],
-  [60, Infinity, 'Long (plus de 60 caractères)'],
+  [0, 30, tr('Court (moins de 30 caractères)')],
+  [30, 60, tr('Moyen (30 à 60 caractères)')],
+  [60, Infinity, tr('Long (plus de 60 caractères)')],
 ];
 
 /**

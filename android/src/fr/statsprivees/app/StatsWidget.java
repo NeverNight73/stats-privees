@@ -20,9 +20,8 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Home screen widgets (this one: the list; StatsWidgetSmall: one big counter). Figures are those of
- * the last time the app was open (the engine only runs inside the app); the page hands them over
- * through window.Native.
+ * Home screen widgets (this one: the list; StatsWidgetSmall: one big counter). The engine hands the
+ * figures over through window.Native: while the app is open, and about once an hour (RefreshJob).
  */
 public class StatsWidget extends AppWidgetProvider {
   private static final String PREFS = "widget";
@@ -62,11 +61,17 @@ public class StatsWidget extends AppWidgetProvider {
   @Override
   public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
     draw(context, manager, ids, this instanceof StatsWidgetSmall);
+    RefreshJob.schedule(context);
   }
 
   private static int id(Context c, String type, String name) {
     Resources r = c.getResources();
     return r.getIdentifier(name, type, c.getPackageName());
+  }
+
+  /** Text of res/values(-en)/strings.xml, in the phone’s language. */
+  static String text(Context c, String name, Object... args) {
+    return c.getString(id(c, "string", name), args);
   }
 
   private static String count(NumberFormat nf, JSONObject row) {
@@ -99,9 +104,10 @@ public class StatsWidget extends AppWidgetProvider {
     String json = prefs.getString("rows", null);
     if (json != null) {
       try {
-        NumberFormat nf = NumberFormat.getIntegerInstance(Locale.FRANCE);
+        Locale locale = Locale.forLanguageTag(text(c, "locale"));
+        NumberFormat nf = NumberFormat.getIntegerInstance(locale);
         JSONArray rows = new JSONArray(json);
-        String when = new SimpleDateFormat("d MMM HH:mm", Locale.FRANCE).format(new Date(prefs.getLong("at", 0)));
+        String when = new SimpleDateFormat(text(c, "date_time"), locale).format(new Date(prefs.getLong("at", 0)));
         if (rows.length() == 0) {
           // every account was removed: keep the default text
         } else if (small) {
@@ -112,11 +118,11 @@ public class StatsWidget extends AppWidgetProvider {
           views.setTextViewText(id(c, "id", "widget_title"), row.optString("name"));
           views.setTextViewText(id(c, "id", "widget_figure"), count(nf, row));
           String g = gain(nf, row);
-          views.setTextViewText(id(c, "id", "widget_gain"), g.isEmpty() ? "abonnés" : g + " en 7 jours");
+          views.setTextViewText(id(c, "id", "widget_gain"), g.isEmpty() ? text(c, "followers") : text(c, "gain_week", g));
           views.setTextColor(id(c, "id", "widget_gain"), colour(row));
-          views.setTextViewText(id(c, "id", "widget_time"), "Relevé " + when);
+          views.setTextViewText(id(c, "id", "widget_time"), text(c, "updated_at", when));
         } else {
-          views.setTextViewText(id(c, "id", "widget_title"), "Abonnés · " + when);
+          views.setTextViewText(id(c, "id", "widget_title"), text(c, "list_title", when));
           views.setViewVisibility(id(c, "id", "widget_empty"), View.GONE);
           for (int i = 0; i < ROWS; i++) {
             int n = i + 1;
