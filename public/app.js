@@ -62,7 +62,9 @@ const DEFAULT_PREFS = {
   theme: 'auto',
   group: 'all',
   period: 'week',
+  skin: 'classic',
 };
+const SKINS = [['classic', 'Studio'], ['neon', 'Néon'], ['verre', 'Verre'], ['epure', 'Épuré']];
 const GROUPS = { mine: 'Mes comptes', rival: 'Concurrents' };
 const inGroup = (a) => prefs.group === 'all' || a.group === prefs.group;
 const prefs = (() => {
@@ -86,6 +88,7 @@ const prefs = (() => {
     theme: ['auto', 'light', 'dark'],
     group: ['all', 'mine', 'rival'],
     period: M.PERIOD_KINDS,
+    skin: ['classic', 'neon', 'verre', 'epure'],
   };
   for (const [k, list] of Object.entries(allowed)) if (!list.includes(prefs[k])) prefs[k] = DEFAULT_PREFS[k];
   if (typeof prefs.metric !== 'string') prefs.metric = 'followers';
@@ -243,6 +246,8 @@ function applyTheme() {
   const root = document.documentElement;
   if (prefs.theme === 'auto') delete root.dataset.theme;
   else root.dataset.theme = prefs.theme;
+  if (prefs.skin === 'classic') delete root.dataset.skin;
+  else root.dataset.skin = prefs.skin;
   const btn = $('#theme');
   btn.innerHTML = icon(THEME_ICON[prefs.theme], 17);
   btn.title = `Thème ${THEME_LABEL[prefs.theme]}`;
@@ -2123,6 +2128,11 @@ async function renderSettings(token) {
   <header class="page-head"><div><h1>Réglages</h1><p class="lede">Fréquence des relevés, sauvegardes, et ce que l’app peut lire sans API.</p></div></header>
   <div class="settings-grid">
     <section class="panel">
+      <h2>Apparence</h2>
+      <p class="prose">Choisis le style de l’app. Le bouton en bas de la barre latérale bascule entre clair et sombre (Néon est toujours sombre).</p>
+      <div class="skins" role="group" aria-label="Style">${SKINS.map(([k, l]) => `<button type="button" class="skin skin-${k}" data-skin-pick="${k}" aria-pressed="${prefs.skin === k}"><i aria-hidden="true"></i><span>${l}</span></button>`).join('')}</div>
+    </section>
+    <section class="panel">
       <h2>Relevés automatiques</h2>
       <p class="prose">Tant que l’app tourne, chaque compte est relevé à intervalle régulier. Chaque relevé ajoute un point aux courbes.</p>
       <div class="row">
@@ -2221,6 +2231,14 @@ async function renderSettings(token) {
   api('GET', '/api/version')
     .then((v) => ($('#app-version').textContent = v.version))
     .catch(() => {});
+  $$('[data-skin-pick]').forEach((b) =>
+    b.addEventListener('click', () => {
+      prefs.skin = b.dataset.skinPick;
+      savePrefs();
+      applyTheme();
+      $$('[data-skin-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }),
+  );
   $('#tt-detail').addEventListener('change', (e) => putSettings({ tiktokDetailed: e.target.checked }, 'Réglage TikTok enregistré.'));
   let keepDays = settings.keepDays ?? 0;
   $('#keep').addEventListener('change', async (e) => {
