@@ -1,4 +1,4 @@
-// Is there a newer Stats Privées? Asks GitHub for the latest published release; nothing about
+// Is there a newer Statistique Réseaux? Asks GitHub for the latest published release; nothing about
 // the user is sent. The download stays manual: the app only shows the link.
 export const REPO = 'NeverNight73/stats-privees';
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;

@@ -1,4 +1,4 @@
-// PC app window: Stats Privées opens in its own window (Edge/Chrome "app" mode, own profile),
+// PC app window: Statistique Réseaux opens in its own window (Edge/Chrome "app" mode, own profile),
 // from start.bat --open (server.js) like from StatsPrivees.exe (launcher/StatsPrivees.cs).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,6 +29,6 @@ describe('app window', () => {
     assert.match(cs, /"LocalApplicationData|LocalApplicationData\), "StatsPrivees"\)/);
     assert.match(cs, /--app=\\"" \+ url \+ "\\" --user-data-dir=/);
     assert.match(cs, /--disable-background-mode/);
-    assert.ok(!/OpenBrowser\(BaseUrl\(\) \+ "\/"\); }\);\s*open\.Font/.test(cs), '"Ouvrir Stats Privées" uses the app window');
+    assert.ok(!/OpenBrowser\(BaseUrl\(\) \+ "\/"\); }\);\s*open\.Font/.test(cs), '"Ouvrir Statistique Réseaux" uses the app window');
   });
 });

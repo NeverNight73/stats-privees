@@ -34,7 +34,7 @@ form.addEventListener('submit', async (e) => {
     const data = await res.json().catch(() => null);
     error.textContent = data?.error || 'Connexion impossible.';
   } catch {
-    error.textContent = 'L’ordinateur ne répond pas : vérifie que Stats Privées tourne et que tu es sur le même Wi-Fi.';
+    error.textContent = 'L’ordinateur ne répond pas : vérifie que Statistique Réseaux tourne et que tu es sur le même Wi-Fi.';
   }
   btn.disabled = false;
 });

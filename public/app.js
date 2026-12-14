@@ -1,4 +1,4 @@
-// Stats Privées — dashboard (vanilla JS, no external requests).
+// Statistique Réseaux — dashboard (vanilla JS, no external requests).
 import * as F from './lib/format.js';
 import * as M from './lib/metrics.js';
 import { lineChart, columnChart, sparkline } from './lib/charts.js';
@@ -637,7 +637,7 @@ async function renderDashboard(token) {
   const [accounts, health] = await Promise.all([api('GET', '/api/accounts'), api('GET', '/api/health').catch(() => null)]);
   if (token !== renderToken) return;
   sideAccounts = accounts;
-  document.title = 'Stats Privées';
+  document.title = 'Statistique Réseaux';
   const last = accounts.map((a) => Date.parse(a.lastRefresh)).filter(Number.isFinite).sort((a, b) => b - a)[0];
   const lede = accounts.length
     ? `${plural(accounts.length, 'compte suivi', 'comptes suivis')}${last ? `, dernier relevé ${F.relTime(new Date(last).toISOString())}` : ''}.`
@@ -1160,7 +1160,7 @@ async function renderAccount(id, token) {
   const reach = s.reachField;
   const vs = s.videos;
   const err = hasError(a);
-  document.title = `${a.name} · Stats Privées`;
+  document.title = `${a.name} · Statistique Réseaux`;
   const metrics = [
     ['followers', 'Abonnés'],
     [reach, P.reach],
@@ -1530,7 +1530,7 @@ function assignSlots(all, selected) {
 async function renderCompare(token) {
   const accounts = await api('GET', '/api/accounts');
   if (token !== renderToken) return;
-  document.title = 'Comparer · Stats Privées';
+  document.title = 'Comparer · Statistique Réseaux';
   const head = (lede) => `<header class="page-head"><div><h1>Comparer</h1><p class="lede">${lede}</p></div></header>`;
   if (accounts.length < 2) {
     view.innerHTML = `${head('Compare la croissance de plusieurs comptes sur la même période.')}
@@ -1686,7 +1686,7 @@ function watchRowHtml(w) {
 async function renderVideos(token) {
   const list = await api('GET', '/api/videos');
   if (token !== renderToken) return;
-  document.title = 'Vidéos suivies · Stats Privées';
+  document.title = 'Vidéos suivies · Statistique Réseaux';
   view.innerHTML = `
   <header class="page-head">
     <div><h1>Vidéos suivies</h1><p class="lede">Une vidéo précise, relevée toutes les 15 minutes pendant ses 48 premières heures, puis toutes les heures.</p></div>
@@ -1723,7 +1723,7 @@ async function renderVideos(token) {
 async function renderVideo(id, token) {
   const w = await api('GET', `/api/videos/${encodeURIComponent(id)}`);
   if (token !== renderToken) return;
-  document.title = `${w.title} · Stats Privées`;
+  document.title = `${w.title} · Statistique Réseaux`;
   const s = w.stats;
   const range = ['2', '7', 'all'].includes(prefs.vrange) ? prefs.vrange : 'all';
   const err = w.lastError && (!w.lastRefresh || Date.parse(w.lastError.at) > Date.parse(w.lastRefresh));
@@ -1813,7 +1813,7 @@ const periodText = (r) =>
 async function renderReport(token) {
   const r = await api('GET', '/api/report');
   if (token !== renderToken) return;
-  document.title = 'Bilan de la semaine · Stats Privées';
+  document.title = 'Bilan de la semaine · Statistique Réseaux';
   const t = r.totals;
   const evo = t.gain != null && t.prevGain ? (t.gain - t.prevGain) / Math.abs(t.prevGain) : null;
   const gainCls = (g) => (!g ? 'muted' : g.abs > 0 ? 'txt-up' : g.abs < 0 ? 'txt-down' : 'muted');
@@ -1936,7 +1936,7 @@ function downloadReportImage(r) {
   });
   g.fillStyle = ink3;
   g.font = `400 14px ${TXT}`;
-  g.fillText('Stats Privées', 84, H - 60);
+  g.fillText('Statistique Réseaux', 84, H - 60);
   c.toBlob((blob) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1955,7 +1955,7 @@ function downloadReportImage(r) {
 async function renderIdeas(token) {
   const ideas = await api('GET', '/api/ideas');
   if (token !== renderToken) return;
-  document.title = 'Carnet d’idées · Stats Privées';
+  document.title = 'Carnet d’idées · Statistique Réseaux';
   view.innerHTML = `
   <header class="page-head"><div><h1>Carnet d’idées</h1><p class="lede">Tes prochaines vidéos. Une idée datée déclenche un rappel le jour prévu.</p></div></header>
   ${ideasHtml(ideas, todayLocal())}`;
@@ -2015,7 +2015,7 @@ function alertItemHtml(a) {
 async function renderAlerts(token) {
   const data = await api('GET', '/api/alerts');
   if (token !== renderToken) return;
-  document.title = 'Alertes · Stats Privées';
+  document.title = 'Alertes · Statistique Réseaux';
   const lede = data.unread ? `${plural(data.unread, 'alerte non lue', 'alertes non lues')}.` : 'Tout est lu.';
   view.innerHTML = `
   <header class="page-head">
@@ -2292,7 +2292,7 @@ async function renderSettings(token) {
   const lanPanel = lan
     ? `<section class="panel" id="lan-panel">
       <h2>Accès depuis le téléphone</h2>
-      <p class="prose">Ouvre Stats Privées sur ton téléphone, connecté au <strong>même Wi-Fi</strong>, avec un mot de passe. Désactivé par défaut.</p>
+      <p class="prose">Ouvre Statistique Réseaux sur ton téléphone, connecté au <strong>même Wi-Fi</strong>, avec un mot de passe. Désactivé par défaut.</p>
       ${netWarning}
       ${
         lan.enabled
@@ -2317,13 +2317,13 @@ async function renderSettings(token) {
       ? ''
       : `<section class="panel">
       <h2>Ce téléphone</h2>
-      <p class="prose">Connecté à Stats Privées sur l’ordinateur. Le mot de passe et l’accès se gèrent depuis l’ordinateur.${androidAppVersion !== null ? ` App Android, version ${androidAppVersion}.` : ''}</p>
+      <p class="prose">Connecté à Statistique Réseaux sur l’ordinateur. Le mot de passe et l’accès se gèrent depuis l’ordinateur.${androidAppVersion !== null ? ` App Android, version ${androidAppVersion}.` : ''}</p>
       <div class="row"><button class="btn" type="button" id="phone-logout">${icon('logout', 15)}Se déconnecter</button>${
         androidAppVersion !== null && window.StatsApp ? `<button class="btn ghost" type="button" id="phone-change">Changer d’ordinateur</button>` : ''
       }</div>
     </section>`;
   if (token !== renderToken) return;
-  document.title = 'Réglages · Stats Privées';
+  document.title = 'Réglages · Statistique Réseaux';
   const windowsPanel = sys?.windows
     ? `<section class="panel">
       <h2>Application Windows</h2>
@@ -2336,7 +2336,7 @@ async function renderSettings(token) {
             : 'StatsPrivees.exe est absent : lance <code>npm run build:exe</code> pour le créer.'
       }</p>
       <label class="check"><input type="checkbox" id="autostart" ${sys.autostart ? 'checked' : ''} ${sys.exe ? '' : 'disabled'}>
-        <span><strong>Démarrer avec Windows</strong><br><span class="muted small">Stats Privées se lance discrètement à l’ouverture de ta session, sans ouvrir le navigateur.</span></span></label>
+        <span><strong>Démarrer avec Windows</strong><br><span class="muted small">Statistique Réseaux se lance discrètement à l’ouverture de ta session, sans ouvrir le navigateur.</span></span></label>
     </section>`
     : '';
   const options = [
@@ -2526,7 +2526,7 @@ async function renderSettings(token) {
     try {
       const r = await api('POST', '/api/autostart', { enabled: e.target.checked });
       e.target.checked = r.autostart;
-      toast(r.autostart ? 'Stats Privées démarrera avec Windows.' : 'Démarrage avec Windows désactivé.');
+      toast(r.autostart ? 'Statistique Réseaux démarrera avec Windows.' : 'Démarrage avec Windows désactivé.');
     } catch (err) {
       e.target.checked = !e.target.checked;
       toast(err.message, 'error');

@@ -1,4 +1,4 @@
-# Stats Privées
+# Statistique Réseaux
 
 Statistiques **YouTube** et **TikTok** sur ton ordinateur, **sans clé API, sans compte, sans abonnement**.
 L’app lit les pages publiques (comme un navigateur), garde un historique local et trace l’évolution.
@@ -6,7 +6,7 @@ L’app lit les pages publiques (comme un navigateur), garde un historique local
 ## Lancer
 
 1. Installer [Node.js](https://nodejs.org) (version LTS, 18 ou plus). Aucune autre dépendance.
-2. Double-cliquer sur **`StatsPrivees.exe`** : pas de fenêtre noire, une icône apparaît près de l’horloge et Stats Privées s’ouvre **dans sa propre fenêtre**, comme une application (Edge en mode application, sinon Chrome : ni onglets ni barre d’adresse, profil séparé de ton navigateur dans `%LOCALAPPDATA%\StatsPrivees`). Relancer l’app ramène cette fenêtre au premier plan.
+2. Double-cliquer sur **`StatsPrivees.exe`** : pas de fenêtre noire, une icône apparaît près de l’horloge et Statistique Réseaux s’ouvre **dans sa propre fenêtre**, comme une application (Edge en mode application, sinon Chrome : ni onglets ni barre d’adresse, profil séparé de ton navigateur dans `%LOCALAPPDATA%\StatsPrivees`). Relancer l’app ramène cette fenêtre au premier plan.
    - Clic droit sur l’icône : Ouvrir, Tout actualiser, Alertes, Ouvrir dans le navigateur, **Démarrer avec Windows**, Quitter.
    - Les alertes arrivent en notifications Windows, même page fermée.
    - Si le serveur plante, l’icône le relance ; son journal est dans `data/app.log`.
@@ -38,7 +38,7 @@ En ligne de commande : `npm start` (ou `node server.js --open`). Autre port : va
 
 ### App Android (`apk\StatsPrivees.apk`)
 
-L’app « Stats Privées » **autonome** pour téléphone Android (7 ou plus) : aucun PC nécessaire. Elle contient la même interface et le même moteur que la version PC (`public/`, `server.js`, `src/`) : elle lit elle-même YouTube et TikTok et garde ses données dans son espace privé sur le téléphone.
+L’app « Statistique Réseaux » **autonome** pour téléphone Android (7 ou plus) : aucun PC nécessaire. Elle contient la même interface et le même moteur que la version PC (`public/`, `server.js`, `src/`) : elle lit elle-même YouTube et TikTok et garde ses données dans son espace privé sur le téléphone.
 
 - **Installer** : copier `apk\StatsPrivees.apk` sur le téléphone et l’ouvrir (Android demande d’autoriser l’installation depuis l’app utilisée pour l’ouvrir). Le PC peut aussi le proposer : page de connexion de l’accès téléphone › « Installer l’app Android ».
 - **Données** : séparées de celles du PC. Pour reprendre tes comptes : sur le PC, Réglages › Sauvegarde › Télécharger ; dans l’app, Réglages › Sauvegarde › Importer. Les exports et sauvegardes faits dans l’app s’enregistrent où tu choisis.

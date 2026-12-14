@@ -15,7 +15,7 @@ const PACKED = ['StatsPrivees.exe', 'LISEZ-MOI.txt', 'runtime', ...APP_FILES, 'a
 function readme(nodeVersion) {
   const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const lines = [
-    `Stats Privées ${version} — version portable`,
+    `Statistique Réseaux ${version} — version portable`,
     '',
     'Lancer : double-clic sur StatsPrivees.exe.',
     'Une icône apparaît près de l’horloge et le tableau de bord s’ouvre dans le navigateur.',

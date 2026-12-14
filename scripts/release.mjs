@@ -13,4 +13,4 @@ const missing = files.filter((f) => !existsSync(f));
 if (missing.length) throw new Error(`Fichiers à construire d'abord (npm run build:onefile) : ${missing.join(', ')}`);
 const local = path.join(ROOT, 'tools', 'gh', 'bin', 'gh.exe');
 const gh = existsSync(local) ? local : 'gh';
-execFileSync(gh, ['release', 'create', `v${VERSION}`, ...files, '--repo', REPO, '--target', 'main', '--title', `Stats Privées ${VERSION}`, '--notes', 'Windows : StatsPrivees.exe. Android : StatsPrivees.apk. Les données déjà enregistrées sont conservées.'], { stdio: 'inherit' });
+execFileSync(gh, ['release', 'create', `v${VERSION}`, ...files, '--repo', REPO, '--target', 'main', '--title', `Statistique Réseaux ${VERSION}`, '--notes', 'Windows : StatsPrivees.exe. Android : StatsPrivees.apk. Les données déjà enregistrées sont conservées.'], { stdio: 'inherit' });

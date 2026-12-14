@@ -24,7 +24,7 @@
       android:layout_weight="1"
       android:ellipsize="end"
       android:maxLines="1"
-      android:text="Stats Privées"
+      android:text="Statistique Réseaux"
       android:textColor="#c3c9d6"
       android:textSize="12sp" />
   </LinearLayout>

@@ -1,4 +1,4 @@
-// Stats Privées — local server. Listens on 127.0.0.1; the home Wi-Fi address is opened only when
+// Statistique Réseaux — local server. Listens on 127.0.0.1; the home Wi-Fi address is opened only when
 // phone access is switched on in Réglages, and then every request from it needs the password.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -166,7 +166,7 @@ export async function createApp({
     if (!store.settings.checkUpdates) return null;
     const found = await updates.check();
     if (found) {
-      const added = store.addAlerts([{ key: `update:${found.version}`, type: 'update', accountId: null, title: `Mise à jour ${found.version} disponible`, body: 'Ouvre Stats Privées pour la télécharger.' }]);
+      const added = store.addAlerts([{ key: `update:${found.version}`, type: 'update', accountId: null, title: `Mise à jour ${found.version} disponible`, body: 'Ouvre Statistique Réseaux pour la télécharger.' }]);
       if (added.length) await store.save();
     }
     return found;
@@ -705,7 +705,7 @@ export async function createApp({
 
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 /**
- * Command opening Stats Privées in its own window (same as StatsPrivees.exe): Edge or Chrome in
+ * Command opening Statistique Réseaux in its own window (same as StatsPrivees.exe): Edge or Chrome in
  * "app" mode (no tabs, no address bar) with a profile of its own. null when neither is installed.
  * @param {{ env?: object, exists?: (p: string) => boolean }} [o]
  */
@@ -753,7 +753,7 @@ if (isMain) {
   const app = await createApp({ dataDir: process.env.DATA_DIR || undefined, onShutdown: () => stop() });
   app.server.on('error', async (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`Le port ${port} est déjà utilisé : Stats Privées tourne sans doute déjà → ${url}`);
+      console.error(`Le port ${port} est déjà utilisé : Statistique Réseaux tourne sans doute déjà → ${url}`);
       if (wantsOpen) await openBrowser(url);
     } else console.error(err);
     app.tracker.stop();
@@ -761,7 +761,7 @@ if (isMain) {
   });
   app.server.listen(port, '127.0.0.1', () => {
     app.startLan().catch((err) => console.error(err));
-    console.log(`Stats Privées : ${url}`);
+    console.log(`Statistique Réseaux : ${url}`);
     console.log(`Données : ${app.dataDir} (local uniquement). Ctrl+C pour arrêter.`);
     if (wantsOpen) openBrowser(url);
   });

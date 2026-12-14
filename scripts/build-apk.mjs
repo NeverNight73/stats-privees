@@ -44,7 +44,7 @@ const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true 
 
 /**
  * Fingerprint of everything that ends up in the APK: a change means a new version. The whole
- * web app and engine are inside, so any change to Stats Privées gives a new APK version.
+ * web app and engine are inside, so any change to Statistique Réseaux gives a new APK version.
  */
 export function sourceHash(root = ROOT) {
   const files = [
@@ -87,29 +87,24 @@ async function writeIcons(resDir, root) {
     mkdirSync(dir, { recursive: true });
     const legacy = Math.round(48 * d);
     writeFileSync(path.join(dir, 'ic_launcher.png'), encodePng(legacy, renderIcon(legacy)));
-    // Adaptive foreground: the logo at 66 dp centred on a 108 dp canvas (inside the safe zone).
+    // Adaptive foreground: the network alone on a 108 dp canvas; 72 dp keeps it in the safe zone.
     const canvas = Math.round(108 * d);
-    const art = Math.round(66 * d);
-    const logo = renderIcon(art);
+    const art = Math.round(72 * d);
+    const logo = renderIcon(art, { background: false });
     const fg = Buffer.alloc(canvas * canvas * 4);
     const off = Math.floor((canvas - art) / 2);
     for (let y = 0; y < art; y++) logo.copy(fg, ((y + off) * canvas + off) * 4, y * art * 4, (y + 1) * art * 4);
     writeFileSync(path.join(dir, 'ic_launcher_foreground.png'), encodePng(canvas, fg));
   }
-  // Background: a full-square logo gives its own colour (read on both sides, away from the
-  // middle); a logo with a transparent outline (the shield) sits on a light background.
-  const probe = renderIcon(64);
-  const at = (x, y) => [...probe.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)];
-  const sides = [at(8, 32), at(56, 32)];
-  const color = sides.every((p) => p[3] >= 250)
-    ? `#${[0, 1, 2].map((i) => Math.round((sides[0][i] + sides[1][i]) / 2).toString(16).padStart(2, '0')).join('')}`
-    : '#e9eef6';
-  mkdirSync(path.join(resDir, 'values'), { recursive: true });
-  writeFileSync(path.join(resDir, 'values', 'colors.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">${color}</color></resources>\n`);
+  mkdirSync(path.join(resDir, 'drawable'), { recursive: true });
+  writeFileSync(
+    path.join(resDir, 'drawable', 'ic_launcher_background.xml'),
+    '<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android">\n  <gradient android:angle="315" android:startColor="#1d2b64" android:endColor="#0b1030" />\n</shape>\n',
+  );
   mkdirSync(path.join(resDir, 'mipmap-anydpi-v26'), { recursive: true });
   writeFileSync(
     path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml'),
-    '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/ic_launcher_background" />\n  <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n</adaptive-icon>\n',
+    '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@drawable/ic_launcher_background" />\n  <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n</adaptive-icon>\n',
   );
 }
 

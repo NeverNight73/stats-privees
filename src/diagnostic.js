@@ -19,7 +19,7 @@ export function diagnosticText({ version, platform, node, accounts, watched, hea
   };
   const errors = accounts.filter((a) => a.lastError).map((a) => `  ${a.platform} (${a.lastError.at}) : ${redact(a.lastError.message)}`);
   return [
-    `Stats Privées — diagnostic du ${now.toISOString()}`,
+    `Statistique Réseaux — diagnostic du ${now.toISOString()}`,
     `Version ${version} · ${platform} · Node ${node}`,
     '',
     `Comptes : ${count('youtube')} YouTube, ${count('tiktok')} TikTok · vidéos suivies : ${watched}`,

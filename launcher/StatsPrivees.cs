@@ -1,4 +1,4 @@
-// Stats Privées — Windows tray launcher.
+// Statistique Réseaux — Windows tray launcher.
 // Starts the local server without a console window, shows an icon next to the clock,
 // turns new alerts into Windows notifications, and manages "start with Windows".
 // Built with the C# compiler that ships with Windows (.NET Framework 4): npm run build:exe
@@ -53,7 +53,7 @@ namespace StatsPrivees
     }
 
     /// <summary>
-    /// Stats Privées in its own window, like an installed app: Microsoft Edge (or Chrome) in
+    /// Statistique Réseaux in its own window, like an installed app: Microsoft Edge (or Chrome) in
     /// "app" mode, with no tabs and no address bar, and a profile of its own (separate from
     /// the user's browser). One window: if it is open, it is brought to the front.
     /// </summary>
@@ -255,8 +255,8 @@ namespace StatsPrivees
 
         public static bool Ask()
         {
-            return MessageBox.Show("Une autre version de Stats Privées est déjà ouverte.\n\nLa fermer et ouvrir celle-ci ? Tes données sont conservées.",
-                "Stats Privées", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            return MessageBox.Show("Une autre version de Statistique Réseaux est déjà ouverte.\n\nLa fermer et ouvrir celle-ci ? Tes données sont conservées.",
+                "Statistique Réseaux", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         }
 
         static List<Process> OldLaunchers()
@@ -318,7 +318,7 @@ namespace StatsPrivees
             if (Tray.Answers())
             {
                 MessageBox.Show("L’ancienne version ne s’arrête pas. Redémarre l’ordinateur, puis ouvre de nouveau ce fichier.",
-                    "Stats Privées", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Statistique Réseaux", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
             Tray.MoveAutostartHere();
@@ -398,7 +398,7 @@ namespace StatsPrivees
 
             ContextMenuStrip menu = new ContextMenuStrip();
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            ToolStripMenuItem open = new ToolStripMenuItem("Ouvrir Stats Privées", null, delegate { AppWindow.Open("/"); });
+            ToolStripMenuItem open = new ToolStripMenuItem("Ouvrir Statistique Réseaux", null, delegate { AppWindow.Open("/"); });
             open.Font = new Font(open.Font, FontStyle.Bold);
             menu.Items.Add(open);
             menu.Items.Add(new ToolStripMenuItem("Tout actualiser", null, delegate { RefreshAll(); }));
@@ -413,7 +413,7 @@ namespace StatsPrivees
 
             icon = new NotifyIcon();
             try { icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { icon.Icon = SystemIcons.Application; }
-            icon.Text = "Stats Privées";
+            icon.Text = "Statistique Réseaux";
             icon.ContextMenuStrip = menu;
             icon.DoubleClick += delegate { AppWindow.Open("/"); };
             icon.BalloonTipClicked += delegate { AppWindow.Open(balloonUrl); };
@@ -448,8 +448,8 @@ namespace StatsPrivees
                 }
                 else
                 {
-                    icon.Text = "Stats Privées : préparation…";
-                    icon.ShowBalloonTip(6000, "Stats Privées", "Première ouverture : préparation de l’app (quelques secondes)…", ToolTipIcon.Info);
+                    icon.Text = "Statistique Réseaux : préparation…";
+                    icon.ShowBalloonTip(6000, "Statistique Réseaux", "Première ouverture : préparation de l’app (quelques secondes)…", ToolTipIcon.Info);
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         string done = null;
@@ -459,13 +459,13 @@ namespace StatsPrivees
                         {
                             if (done == null)
                             {
-                                MessageBox.Show("Stats Privées n’a pas pu se préparer dans " + Bundle.Home() + " :\n\n" + error,
-                                    "Stats Privées", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                MessageBox.Show("Statistique Réseaux n’a pas pu se préparer dans " + Bundle.Home() + " :\n\n" + error,
+                                    "Statistique Réseaux", MessageBoxButtons.OK, MessageBoxIcon.Error);
                                 Quit();
                                 return;
                             }
                             appDir = done;
-                            icon.Text = "Stats Privées";
+                            icon.Text = "Statistique Réseaux";
                             Start();
                         }, null);
                     });
@@ -475,8 +475,8 @@ namespace StatsPrivees
             string node = FindNode();
             if (node == null)
             {
-                MessageBox.Show("Node.js est introuvable sur cet ordinateur.\n\nInstalle la version LTS depuis https://nodejs.org puis relance Stats Privées.",
-                    "Stats Privées", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Node.js est introuvable sur cet ordinateur.\n\nInstalle la version LTS depuis https://nodejs.org puis relance Statistique Réseaux.",
+                    "Statistique Réseaux", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 Quit();
                 return;
             }
@@ -556,7 +556,7 @@ namespace StatsPrivees
             else if (++readyTicks > 100)
             {
                 readyTimer.Stop();
-                icon.ShowBalloonTip(10000, "Stats Privées ne démarre pas", "Détails dans " + Path.Combine(dataDir ?? Path.Combine(appDir, "data"), "app.log"), ToolTipIcon.Error);
+                icon.ShowBalloonTip(10000, "Statistique Réseaux ne démarre pas", "Détails dans " + Path.Combine(dataDir ?? Path.Combine(appDir, "data"), "app.log"), ToolTipIcon.Error);
             }
         }
 
@@ -577,8 +577,8 @@ namespace StatsPrivees
             if (crashes.Count >= 3)
             {
                 pollTimer.Stop();
-                icon.Text = "Stats Privées : arrêté";
-                icon.ShowBalloonTip(10000, "Stats Privées s’est arrêté", "Il a planté plusieurs fois. Détails dans data\\app.log. Relance l’app pour réessayer.", ToolTipIcon.Error);
+                icon.Text = "Statistique Réseaux : arrêté";
+                icon.ShowBalloonTip(10000, "Statistique Réseaux s’est arrêté", "Il a planté plusieurs fois. Détails dans data\\app.log. Relance l’app pour réessayer.", ToolTipIcon.Error);
                 return;
             }
             string node = FindNode();
@@ -593,7 +593,7 @@ namespace StatsPrivees
                 Dictionary<string, object> st = GetJson("/api/status");
                 bool busy = st.ContainsKey("refreshingAll") && st["refreshingAll"] is bool && (bool)st["refreshingAll"];
                 long unread = ToLong(st, "unreadAlerts");
-                string text = busy ? "Stats Privées : relevé en cours" : "Stats Privées : suivi actif";
+                string text = busy ? "Statistique Réseaux : relevé en cours" : "Statistique Réseaux : suivi actif";
                 if (unread > 0) text += " · " + unread + " alerte" + (unread > 1 ? "s" : "");
                 icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
 
@@ -615,7 +615,7 @@ namespace StatsPrivees
             }
             catch
             {
-                icon.Text = "Stats Privées : serveur injoignable";
+                icon.Text = "Statistique Réseaux : serveur injoignable";
             }
         }
 
@@ -669,9 +669,9 @@ namespace StatsPrivees
         void RefreshAll()
         {
             if (Post("/api/refresh-all"))
-                icon.ShowBalloonTip(4000, "Stats Privées", "Relevé de tous les comptes lancé.", ToolTipIcon.Info);
+                icon.ShowBalloonTip(4000, "Statistique Réseaux", "Relevé de tous les comptes lancé.", ToolTipIcon.Info);
             else
-                icon.ShowBalloonTip(6000, "Stats Privées", "Le serveur ne répond pas.", ToolTipIcon.Warning);
+                icon.ShowBalloonTip(6000, "Statistique Réseaux", "Le serveur ne répond pas.", ToolTipIcon.Warning);
         }
 
         // ---------- start with Windows ----------
@@ -696,11 +696,11 @@ namespace StatsPrivees
                 }
                 bool on = AutostartEnabled();
                 autoItem.Checked = on;
-                icon.ShowBalloonTip(4000, "Stats Privées", on ? "Stats Privées démarrera avec Windows." : "Stats Privées ne démarrera plus avec Windows.", ToolTipIcon.Info);
+                icon.ShowBalloonTip(4000, "Statistique Réseaux", on ? "Statistique Réseaux démarrera avec Windows." : "Statistique Réseaux ne démarrera plus avec Windows.", ToolTipIcon.Info);
             }
             catch
             {
-                icon.ShowBalloonTip(6000, "Stats Privées", "Windows a refusé de modifier le démarrage automatique.", ToolTipIcon.Warning);
+                icon.ShowBalloonTip(6000, "Statistique Réseaux", "Windows a refusé de modifier le démarrage automatique.", ToolTipIcon.Warning);
             }
         }
 

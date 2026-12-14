@@ -1,57 +1,14 @@
-// Draws the Stats Privées logo into a Windows .ico file: the textured shield of public/favicon.svg
-// (drop shadow, bevelled rim lit from the top left, gradient body with fine diagonal hatching,
-// embossed growth line, glossy red dot). Keep both in sync when the artwork changes.
-// No dependencies: shaded per sample with 4×4 supersampling, small sizes as bitmaps, 256 px as PNG.
+// Draws the Statistique Réseaux logo ("constellation": linked points going up) into a Windows .ico
+// file and into the PNGs of the Android app. Same artwork as public/favicon.svg and the brand mark
+// of public/index.html: keep them in sync. No dependencies: supersampled shapes, small sizes as
+// bitmaps, 256 px as PNG.
 import { deflateSync } from 'node:zlib';
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const WHITE = [255, 255, 255];
-const BLACK = [0, 0, 0];
-const RING = hex('#111827');
-
-/** Shield outline (28×28 grid), the path of favicon.svg flattened into a polygon. */
-const SHIELD = (() => {
-  const pts = [[14, 2.8], [23.6, 6.2], [23.6, 13.4]];
-  const cubic = (p0, p1, p2, p3) => {
-    for (let i = 1; i <= 24; i++) {
-      const t = i / 24;
-      const u = 1 - t;
-      pts.push([0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]));
-    }
-  };
-  cubic([23.6, 13.4], [23.6, 19.2], [19.6, 23.4], [14, 25.4]);
-  cubic([14, 25.4], [8.4, 23.4], [4.4, 19.2], [4.4, 13.4]);
-  pts.push([4.4, 6.2]);
-  return pts;
-})();
-function inShield(x, y) {
-  let inside = false;
-  for (let i = 0, j = SHIELD.length - 1; i < SHIELD.length; j = i++) {
-    const [xi, yi] = SHIELD[i];
-    const [xj, yj] = SHIELD[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-/** Inner plate: the shield scaled by 0.86 around (14, 14.1); the ring left around it is the bevel. */
-const inPlate = (x, y) => inShield(14 + (x - 14) / 0.86, 14.1 + (y - 14.1) / 0.86);
-
-/** Colour at t (0..1) along gradient stops [[offset, rgb], ...]. */
-function ramp(stops, t) {
-  t = Math.min(Math.max(t, 0), 1);
-  for (let i = 1; i < stops.length; i++) {
-    const [o1, c1] = stops[i];
-    const [o0, c0] = stops[i - 1];
-    if (t <= o1) {
-      const k = (t - o0) / (o1 - o0 || 1);
-      return c0.map((v, j) => v + (c1[j] - v) * k);
-    }
-  }
-  return stops.at(-1)[1];
-}
-const RIM = [[0, hex('#6b7fa8')], [0.45, hex('#2a3550')], [1, hex('#0a0f1a')]];
-const BODY = [[0, hex('#2c3a58')], [1, hex('#111827')]];
-const DOT = [[0, hex('#ff8a7e')], [0.55, hex('#e0352b')], [1, hex('#9c1d17')]];
+const BLUE = hex('#8fa8ff');
+const ORANGE = hex('#ffb547');
+const BACK = [hex('#1d2b64'), hex('#0b1030')]; // top left to bottom right
 
 function distToSegment(x, y, [ax, ay], [bx, by]) {
   const dx = bx - ax;
@@ -59,12 +16,17 @@ function distToSegment(x, y, [ax, ay], [bx, by]) {
   const t = Math.min(Math.max(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0), 1);
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
-const distToOutline = (x, y) => Math.min(...SHIELD.map((p, i) => distToSegment(x, y, p, SHIELD[(i + 1) % SHIELD.length])));
-const LINE = [[8.6, 17.2], [12, 13.8], [15, 15.8], [19.2, 10.8]];
-const nearLine = (x, y, w) => LINE.slice(1).some((p, i) => distToSegment(x, y, LINE[i], p) <= w / 2);
+const nearPath = (x, y, pts, w) => pts.slice(1).some((p, i) => distToSegment(x, y, pts[i], p) <= w / 2);
+const inCircle = (x, y, cx, cy, r) => Math.hypot(x - cx, y - cy) <= r;
+/** 96×96 square with corners of radius 22. */
+const inSquare = (x, y) => x >= 0 && x <= 96 && y >= 0 && y <= 96 && Math.hypot(Math.max(22 - x, x - 74, 0), Math.max(22 - y, y - 74, 0)) <= 22;
 
-/** Premultiplied RGBA of one point of the 28×28 logo: layers painted bottom to top, like the SVG. */
-function logoAt(x, y) {
+const MAIN = [[22, 70], [40, 46], [58, 58], [74, 26]];
+const SIDE = [[[40, 46], [62, 24]], [[58, 58], [76, 70]]];
+const DOTS = [[22, 70, 7, WHITE], [40, 46, 7, WHITE], [58, 58, 7, WHITE], [74, 26, 10, ORANGE], [62, 24, 4, BLUE], [76, 70, 4, BLUE]];
+
+/** Premultiplied RGBA of one point of the 96×96 logo: layers painted bottom to top, like the SVG. */
+function logoAt(x, y, background) {
   let r = 0;
   let g = 0;
   let b = 0;
@@ -75,27 +37,15 @@ function logoAt(x, y) {
     b = c[2] * alpha + b * (1 - alpha);
     a = alpha + a * (1 - alpha);
   };
-  if (x < 3.9 || x > 24.1 || y < 2.3 || y > 26.8) return [0, 0, 0, 0]; // outside the artwork
-  if (inShield(x, y - 0.9)) paint(BLACK, 0.3); // drop shadow
-  const inside = inShield(x, y);
-  if (inside) paint(ramp(RIM, ((x - 4.4) / 19.2 + (y - 2.8) / 22.6) / 2)); // bevel, lit top left
-  if (distToOutline(x, y) <= 0.3) paint(WHITE, 0.16); // hairline: keeps the edge visible on dark taskbars
-  if (inPlate(x, y)) {
-    paint(ramp(BODY, (y - 4.382) / 19.436));
-    if (((((x + y) / Math.SQRT2) % 1.6) + 1.6) % 1.6 < 0.45) paint(WHITE, 0.07); // diagonal hatching
-  }
-  if (nearLine(x, y - 0.7, 2.3)) paint(BLACK, 0.4); // line emboss shadow
-  if (nearLine(x, y, 2.3)) paint(WHITE);
-  const d = Math.hypot(x - 19.4, y - 10.6);
-  if (Math.hypot(x - 19.4, y - 11.3) <= 2.6) paint(BLACK, 0.35); // dot shadow
-  if (d <= 2.6) paint(ramp(DOT, Math.hypot(x - 18.62, y - 9.56) / 3.9));
-  if (d >= 2.05 && d <= 3.15) paint(RING);
-  if (((x - 18.6) / 0.9) ** 2 + ((y - 9.7) / 0.6) ** 2 <= 1) paint(WHITE, 0.75); // glint
+  if (background && inSquare(x, y)) paint(BACK[0].map((v, i) => v + ((BACK[1][i] - v) * (x + y)) / 192));
+  if (nearPath(x, y, MAIN, 5)) paint(BLUE);
+  if (SIDE.some((p) => nearPath(x, y, p, 2.5))) paint(BLUE, 0.45);
+  for (const [cx, cy, radius, color] of DOTS) if (inCircle(x, y, cx, cy, radius)) paint(color);
   return [r, g, b, a];
 }
 
-/** RGBA pixels (top-down, straight alpha) of the logo at `size`×`size`. */
-export function renderIcon(size) {
+/** RGBA pixels (top-down, straight alpha) at `size`×`size`; without background: the network alone. */
+export function renderIcon(size, { background = true } = {}) {
   const out = Buffer.alloc(size * size * 4);
   const ss = size >= 128 ? 2 : 4; // large sizes already have pixels to spare
   const n = ss * ss;
@@ -107,7 +57,7 @@ export function renderIcon(size) {
       let a = 0;
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
-          const c = logoAt(((px + (sx + 0.5) / ss) * 28) / size, ((py + (sy + 0.5) / ss) * 28) / size);
+          const c = logoAt(((px + (sx + 0.5) / ss) * 96) / size, ((py + (sy + 0.5) / ss) * 96) / size, background);
           r += c[0];
           g += c[1];
           b += c[2];

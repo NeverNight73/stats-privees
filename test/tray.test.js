@@ -21,26 +21,22 @@ describe('icon', () => {
     assert.deepEqual([...ico.subarray(off, off + 4)], [137, 80, 78, 71], 'PNG signature');
     assert.equal(off + ico.readUInt32LE(last + 8), ico.length, 'last image ends the file');
   });
-  test('logo pixels: shield with lit bevel, dark plate, white line, red dot, soft shadow', () => {
-    const S = 56; // 2 px per unit of the 28-unit artwork
+  test('logo pixels: rounded navy square, linked points, orange summit', () => {
+    const S = 96; // 1 px per unit of the artwork
     const px = renderIcon(S);
-    const at = (ux, uy) => {
-      const i = (Math.floor(uy * 2) * S + Math.floor(ux * 2)) * 4;
-      return [...px.subarray(i, i + 4)];
-    };
-    const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    assert.equal(at(0.5, 0.5)[3], 0, 'outside the shield is transparent');
-    assert.equal(at(27.5, 27.5)[3], 0);
-    const plate = at(14, 20.5);
-    assert.equal(plate[3], 255);
-    assert.ok(plate[2] > plate[0] && plate[0] < 90 && plate[1] < 90, `navy plate, got ${plate}`);
-    const line = at(12, 13.8);
-    assert.ok(line.slice(0, 3).every((v) => v > 200), `white line, got ${line}`);
-    const dot = at(19.4, 10.9);
-    assert.ok(dot[0] > 180 && dot[1] < 110 && dot[3] === 255, `red dot, got ${dot}`);
-    assert.ok(lum(at(4.9, 8)) > lum(at(14, 24.7)) + 30, 'bevel lit from the top left');
-    const shadow = at(14, 25.8);
-    assert.ok(shadow[3] > 20 && shadow[3] < 200, `soft shadow under the tip, alpha ${shadow[3]}`);
+    const at = (x, y, from = px) => [...from.subarray((y * S + x) * 4, (y * S + x) * 4 + 4)];
+    assert.equal(at(1, 1)[3], 0, 'rounded corner is transparent');
+    const back = at(48, 12);
+    assert.equal(back[3], 255);
+    assert.ok(back[2] > back[0] && back[0] < 60, `navy background, got ${back}`);
+    assert.ok(at(22, 70).slice(0, 3).every((v) => v === 255), 'white point');
+    const summit = at(74, 26);
+    assert.ok(summit[0] > 240 && summit[1] > 150 && summit[2] < 100, `orange point, got ${summit}`);
+    const link = at(31, 58);
+    assert.ok(link[2] > 240 && link[0] < 170, `blue link, got ${link}`);
+    const alone = renderIcon(S, { background: false });
+    assert.equal(at(48, 12, alone)[3], 0, 'no background for the Android foreground');
+    assert.equal(at(22, 70, alone)[3], 255);
   });
 });
 

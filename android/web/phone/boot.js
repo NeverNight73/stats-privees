@@ -1,4 +1,4 @@
-// Phone runtime: starts the same Stats Privées engine as the PC (server.js and src/), inside
+// Phone runtime: starts the same Statistique Réseaux engine as the PC (server.js and src/), inside
 // the Android app. No PC, no network server: the page talks to the engine through local.js,
 // pages are read through the app (net.js), data lives in the app's own files (shims/fs-*.js).
 import './buffer.js';
@@ -46,6 +46,6 @@ window.__localReady.catch((err) => {
   // Shown instead of an empty screen, so a problem can be reported.
   const box = document.createElement('pre');
   box.style.cssText = 'white-space:pre-wrap;padding:16px;margin:16px;border-radius:12px;background:#3a1414;color:#ffd7d5;font:13px/1.4 monospace';
-  box.textContent = `Stats Privées n’a pas pu démarrer :\n${err?.stack || err}`;
+  box.textContent = `Statistique Réseaux n’a pas pu démarrer :\n${err?.stack || err}`;
   document.body.prepend(box);
 });

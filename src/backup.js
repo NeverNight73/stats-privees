@@ -18,7 +18,7 @@ export function folderTarget(dataDir, { env = process.env } = {}) {
     kind: 'folder',
     suggestions() {
       const roots = [env.OneDrive, env.USERPROFILE && path.join(env.USERPROFILE, 'Documents')].filter(Boolean);
-      return roots.map((root) => path.join(root, 'Stats Privées sauvegardes'));
+      return roots.map((root) => path.join(root, 'Statistique Réseaux sauvegardes'));
     },
     /** Check a typed path; creates at most the last folder. Returns the clean path. */
     async prepare(value) {

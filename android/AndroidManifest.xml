@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stats Privées for Android, standalone: the same web app and engine as on the PC run
+<!-- Statistique Réseaux for Android, standalone: the same web app and engine as on the PC run
      inside the app (assets/web/, see scripts/phone-web.mjs); data stays on the phone.
      Built by npm run build:apk; the version goes up by itself when anything changes. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.statsprivees.app">
   <uses-permission android:name="android.permission.INTERNET" />
   <application
-    android:label="Stats Privées"
+    android:label="Statistique Réseaux"
     android:icon="@mipmap/ic_launcher"
     android:roundIcon="@mipmap/ic_launcher"
     android:allowBackup="false"
@@ -22,13 +22,13 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-    <receiver android:name=".StatsWidget" android:exported="true" android:label="Stats Privées : liste">
+    <receiver android:name=".StatsWidget" android:exported="true" android:label="Statistique Réseaux : liste">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
     </receiver>
-    <receiver android:name=".StatsWidgetSmall" android:exported="true" android:label="Stats Privées : compteur">
+    <receiver android:name=".StatsWidgetSmall" android:exported="true" android:label="Statistique Réseaux : compteur">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>

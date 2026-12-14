@@ -108,7 +108,7 @@ describe('APK content', { skip: (!built || !toolsHere) && 'APK or Android tools 
     assert.equal(b.versionName, v.versionName);
     assert.equal(b.minSdk, 24);
     assert.equal(b.targetSdk, 34);
-    assert.equal(b.label, 'Stats Privées');
+    assert.equal(b.label, 'Statistique Réseaux');
     assert.deepEqual(b.permissions, ['android.permission.INTERNET']);
     assert.equal(b.launchable, `${PACKAGE}.MainActivity`);
   });

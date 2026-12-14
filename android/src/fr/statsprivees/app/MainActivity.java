@@ -36,7 +36,7 @@ import java.util.Iterator;
 import java.util.Map;
 
 /**
- * Stats Privées on the phone, standalone: the same web app and engine as on the PC
+ * Statistique Réseaux on the phone, standalone: the same web app and engine as on the PC
  * (public/, server.js, src/) run inside this WebView, from the APK's assets/web/.
  * This class only provides what a page cannot do by itself:
  *  - serves the app's files at https://statsprivees.app/ (same rules as scripts/phone-web.mjs);
