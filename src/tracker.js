@@ -2,7 +2,7 @@
 import { fetchYouTube, parseYouTubeInput } from './youtube.js';
 import { fetchTikTok, parseTikTokInput } from './tiktok.js';
 import { UserError, sleep } from './util.js';
-import { detectAlerts, crossedMilestone } from './alerts.js';
+import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders } from './alerts.js';
 import { parseVideoInput, fetchVideo } from './watch.js';
 import { lastWith } from '../public/lib/metrics.js';
 
@@ -352,9 +352,26 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     return running;
   }
 
+  /** Time-based alerts: the evening recap and the ideas planned for today. */
+  async function checkDaily(now = Date.now()) {
+    const items = store.listAccounts().map((account) => ({ account, snaps: store.snapshots(account.id) }));
+    const due = [dailyRecap(items, now, store.settings.recapHour), ...ideaReminders(store.ideas(), now)].filter(Boolean);
+    const raised = store.addAlerts(due, new Date(now).toISOString());
+    if (raised.length) {
+      onAlerts(raised);
+      await store.save();
+    }
+    return raised;
+  }
+
   let active = false;
+  let dailyTimer = null;
   function schedule() {
     active = true;
+    if (!dailyTimer) {
+      dailyTimer = setInterval(() => checkDaily().catch((err) => log.error?.('[daily]', err)), 60000);
+      dailyTimer.unref?.();
+    }
     clearTimeout(timer);
     timer = null;
     nextRunAt = null;
@@ -398,9 +415,12 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     refreshVideo: (id) => refreshVideo(id).finally(reschedule),
     schedule,
     reschedule,
+    checkDaily,
     stop() {
       active = false;
       clearTimeout(timer);
+      clearInterval(dailyTimer);
+      dailyTimer = null;
       timer = null;
       nextRunAt = null;
     },

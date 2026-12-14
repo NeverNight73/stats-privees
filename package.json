@@ -1,6 +1,6 @@
 {
   "name": "stats-privees",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Statistiques YouTube et TikTok en local, sans clé API.",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/parsers.test.js test/store-metrics.test.js test/schedule-format.test.js test/server.test.js test/regressions.test.js test/live-mode.test.js test/alerts.test.js test/tray.test.js test/watch.test.js test/insights.test.js test/lan.test.js test/portable.test.js test/notes.test.js test/analysis.test.js test/health.test.js test/apk.test.js test/phone.test.js test/window.test.js test/onefile.test.js test/data-safety.test.js test/growth.test.js test/diagnostic.test.js",
+    "test": "node --test test/parsers.test.js test/store-metrics.test.js test/schedule-format.test.js test/server.test.js test/regressions.test.js test/live-mode.test.js test/alerts.test.js test/tray.test.js test/watch.test.js test/insights.test.js test/lan.test.js test/portable.test.js test/notes.test.js test/analysis.test.js test/health.test.js test/apk.test.js test/phone.test.js test/window.test.js test/onefile.test.js test/data-safety.test.js test/growth.test.js test/diagnostic.test.js test/extras.test.js",
     "test:live": "node --test test/live.test.mjs",
     "build:exe": "node scripts/build-exe.mjs",
     "build:portable": "node scripts/build-portable.mjs",

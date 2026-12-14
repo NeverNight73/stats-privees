@@ -1,6 +1,7 @@
 // HTML of the growth analyses shown on an account page (figures from growth.js).
 import * as F from './format.js';
 import { noteEffect, evergreenVideos, speedAtAge, publishingRhythm, followersPerVideo } from './growth.js';
+import { accountRecords } from './records.js';
 
 const title = (v) => `<a class="vid-title" href="${F.esc(F.safeUrl(v.url))}" target="_blank" rel="noopener noreferrer">${F.esc(v.title || 'Sans titre')}</a>`;
 const signed = (n) => (n == null ? F.DASH : F.signed(n, F.full));
@@ -64,4 +65,17 @@ function rhythmHtml(snaps, videos, all) {
 export function growthPanelsHtml(snaps, current, all) {
   if (!all.length) return '';
   return evergreenHtml(current) + speedHtml(current) + rhythmHtml(snaps, current, all);
+}
+
+/** Panel « Records » of an account; empty until there is something to show. */
+export function recordsPanelHtml(snaps, videos) {
+  const r = accountRecords(snaps, videos);
+  const cell = (label, value, note) => `<div><dt>${label}</dt><dd><span class="fig">${value}</span><span class="sub">${note}</span></dd></div>`;
+  const cells = [
+    r.day && cell('Meilleure journée', `${F.signed(r.day.gain, F.full)} abonnés`, F.date(r.day.t)),
+    r.week && cell('Meilleurs 7 jours', `${F.signed(r.week.gain, F.full)} abonnés`, `jusqu’au ${F.date(r.week.t)}`),
+    r.video && cell('Vidéo la plus vue', `${F.compact(r.video.views)} vues`, title(r.video.video)),
+    r.fastest && cell('Démarrage le plus rapide', `${F.compact(r.fastest.views)} vues en 24 h`, title(r.fastest.video)),
+  ].filter(Boolean);
+  return cells.length ? panel('records', 'Records', 'Tes meilleurs chiffres depuis le début du suivi.', `<dl class="strip records">${cells.join('')}</dl>`) : '';
 }

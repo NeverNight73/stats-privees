@@ -120,7 +120,7 @@ describe('store', () => {
   });
 
   test('sanitizeSettings', () => {
-    assert.deepEqual(sanitizeSettings({ autoRefreshHours: 0 }), { autoRefreshHours: 0, tiktokDetailed: true, alerts: { milestone: true, viral: true, drop: true }, keepDays: 0 });
+    assert.deepEqual(sanitizeSettings({ autoRefreshHours: 0 }), { autoRefreshHours: 0, tiktokDetailed: true, alerts: { milestone: true, viral: true, drop: true, record: true }, recapHour: 20, keepDays: 0 });
     assert.equal(sanitizeSettings({ autoRefreshHours: 30 / 3600 }).autoRefreshHours, 30 / 3600, '30 s allowed');
     assert.equal(sanitizeSettings({ autoRefreshHours: 1 / 3600 }).autoRefreshHours, 30 / 3600, 'never faster than 30 s');
     assert.equal(sanitizeSettings({ autoRefreshHours: 9999 }).autoRefreshHours, 168);

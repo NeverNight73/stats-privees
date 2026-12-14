@@ -50,6 +50,7 @@ export function sourceHash(root = ROOT) {
   const files = [
     path.join(root, 'android', 'AndroidManifest.xml'),
     ...walk(path.join(root, 'android', 'src')),
+    ...walk(path.join(root, 'android', 'res')),
     ...webFiles(root).map(([src]) => src),
     path.join(root, 'scripts', 'icon.mjs'),
     path.join(root, 'scripts', 'build-apk.mjs'),
@@ -155,6 +156,12 @@ export async function buildApk({ root = ROOT, out = path.join(root, 'apk') } = {
   writeFileSync(path.join(assets, 'web', 'phone.html'), phoneHtml(readFileSync(path.join(root, 'public', 'index.html'), 'utf8')));
 
   await writeIcons(res, root);
+  const extra = path.join(root, 'android', 'res'); // the home screen widget
+  for (const f of walk(extra)) {
+    const to = path.join(res, path.relative(extra, f));
+    mkdirSync(path.dirname(to), { recursive: true });
+    copyFileSync(f, to);
+  }
   run(t.aapt2, ['compile', '--dir', res, '-o', path.join(build, 'res.zip')]);
   const base = path.join(build, 'base.apk');
   run(t.aapt2, [

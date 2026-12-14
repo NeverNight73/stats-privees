@@ -34,6 +34,7 @@ const P = {
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/>',
   archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4"/>',
   upload: '<path d="M12 15V4M7 8.5 12 3.5l5 5M5 20h14"/>',
+  bulb: '<path d="M9 17.5h6M10 20.5h4"/><path d="M12 3.5a6 6 0 0 0-3.5 10.9c.6.5.9 1.2.9 1.9v1.2h5.2v-1.2c0-.7.3-1.4.9-1.9A6 6 0 0 0 12 3.5z"/>',
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   rocket: '<path d="M12 15.5 8.5 12C10 7 13.5 4 19.5 4.5 20 10.5 17 14 12 15.5z"/><path d="M8.5 12 5 11.5 7.5 9h3M12 15.5l.5 3.5 2.5-2.5v-3"/><circle cx="15" cy="9" r="1.4"/><path d="M5.5 18.5c.5-1.5 1.5-2.5 3-3"/>',

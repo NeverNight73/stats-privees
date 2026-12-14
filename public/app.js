@@ -3,7 +3,9 @@ import * as F from './lib/format.js';
 import * as M from './lib/metrics.js';
 import { lineChart, columnChart, sparkline } from './lib/charts.js';
 import { icon } from './lib/icons.js';
-import { growthPanelsHtml, noteEffectHtml } from './lib/growth-ui.js';
+import { growthPanelsHtml, noteEffectHtml, recordsPanelHtml } from './lib/growth-ui.js';
+import { ideasHtml } from './lib/ideas-ui.js';
+import { widgetRows } from './lib/widget.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -42,10 +44,11 @@ const NAV = [
   ['comparer', 'Comparer', 'compare'],
   ['videos', 'Vidéos suivies', 'film'],
   ['bilan', 'Bilan de la semaine', 'trend'],
+  ['idees', 'Carnet d’idées', 'bulb'],
   ['alertes', 'Alertes', 'bell'],
   ['reglages', 'Réglages', 'settings'],
 ];
-const ALERT_ICON = { milestone: 'flag', viral: 'rocket', drop: 'down', reader: 'alert' };
+const ALERT_ICON = { milestone: 'flag', viral: 'rocket', drop: 'down', reader: 'alert', record: 'trend', recap: 'bell', idea: 'bulb' };
 
 // ---------- preferences (per browser, optional) ----------
 const DEFAULT_PREFS = {
@@ -282,7 +285,14 @@ async function loadSidebar(currentId) {
   } catch {
     return;
   }
+  updateWidget();
   renderSidebar(currentId);
+}
+
+/** Android app: hand the figures to the home screen widget. */
+function updateWidget() {
+  if (!window.Native?.setWidget) return;
+  window.Native.setWidget(JSON.stringify(widgetRows(sideAccounts)));
 }
 
 let statusTimer = null;
@@ -443,6 +453,7 @@ async function router({ quiet = false } = {}) {
     if (page === 'compte' && id) await renderAccount(id, token);
     else if (page === 'comparer') await renderCompare(token);
     else if (page === 'alertes') await renderAlerts(token);
+    else if (page === 'idees') await renderIdeas(token);
     else if (page === 'videos') await renderVideos(token);
     else if (page === 'bilan') await renderReport(token);
     else if (page === 'video' && id) await renderVideo(id, token);
@@ -1262,6 +1273,7 @@ async function renderAccount(id, token) {
   ${rankingHtml(a, current, sc)}
   ${current.length ? titlesHtml(videos, sc) : ''}
   ${insightsHtml(a, videos)}
+  ${recordsPanelHtml(snaps, videos)}
   ${growthPanelsHtml(snaps, current, videos)}
   ${historyHtml(a, snaps)}
   ${manualDialogHtml(a)}`;
@@ -1850,14 +1862,16 @@ function downloadReportImage(r) {
   g.scale(2, 2);
   const FIG = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif";
   const TXT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
-  const ink = '#172033';
-  const ink2 = '#4a5468';
-  const ink3 = '#667085';
-  const up = '#0a7a2a';
-  const down = '#c0352f';
-  g.fillStyle = '#f2f4f7';
+  const css = getComputedStyle(document.documentElement);
+  const tone = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const ink = tone('--ink', '#172033');
+  const ink2 = tone('--ink-2', '#4a5468');
+  const ink3 = tone('--ink-3', '#667085');
+  const up = tone('--up', '#0a7a2a');
+  const down = tone('--down', '#c0352f');
+  g.fillStyle = tone('--paper', '#f2f4f7');
   g.fillRect(0, 0, W, H);
-  g.fillStyle = '#ffffff';
+  g.fillStyle = tone('--panel', '#ffffff');
   g.beginPath();
   g.roundRect(40, 40, W - 80, H - 80, 18);
   g.fill();
@@ -1882,7 +1896,11 @@ function downloadReportImage(r) {
     84,
     290,
   );
-  g.strokeStyle = '#dfe3ea';
+  if (t.best) {
+    const name = t.best.title || 'Sans titre';
+    g.fillText(`Meilleure vidéo : « ${name.length > 60 ? `${name.slice(0, 59)}…` : name} », ${F.compact(t.best.views)} vues`, 84, 318);
+  }
+  g.strokeStyle = tone('--rule', '#dfe3ea');
   g.beginPath();
   g.moveTo(80, 330);
   g.lineTo(W - 80, 330);
@@ -1916,6 +1934,36 @@ function downloadReportImage(r) {
     }, 1000);
     toast('Image du bilan téléchargée.');
   }, 'image/png');
+}
+
+// ---------- video ideas ----------
+async function renderIdeas(token) {
+  const ideas = await api('GET', '/api/ideas');
+  if (token !== renderToken) return;
+  document.title = 'Carnet d’idées · Stats Privées';
+  view.innerHTML = `
+  <header class="page-head"><div><h1>Carnet d’idées</h1><p class="lede">Tes prochaines vidéos. Une idée datée déclenche un rappel le jour prévu.</p></div></header>
+  ${ideasHtml(ideas, todayLocal())}`;
+  const send = async (method, path, body) => {
+    try {
+      await api(method, path, body);
+      router({ quiet: true });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  $('#idea-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#idea-text').value.trim();
+    if (!text) return $('#idea-text').focus();
+    send('POST', '/api/ideas', { text, date: $('#idea-date').value || null });
+  });
+  $$('[data-idea-done]').forEach((c) => c.addEventListener('change', () => send('PUT', `/api/ideas/${encodeURIComponent(c.dataset.ideaDone)}`, { done: c.checked })));
+  $$('[data-idea-del]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (confirm('Supprimer cette idée ?')) send('DELETE', `/api/ideas/${encodeURIComponent(b.dataset.ideaDel)}`);
+    }),
+  );
 }
 
 // ---------- alerts page ----------
@@ -2158,12 +2206,18 @@ async function renderSettings(token) {
         ['milestone', 'Palier d’abonnés franchi', '500, 1 000, 2 500, 10 000…'],
         ['viral', 'Vidéo qui décolle', 'Au moins trois fois plus de vues par heure que le rythme habituel du compte.'],
         ['drop', 'Chute d’abonnés', 'Au moins 2 % (et 10 personnes) ou 1 000 abonnés perdus en 24 heures.'],
+        ['record', 'Record battu', 'Meilleure journée, meilleure semaine ou démarrage de vidéo le plus rapide.'],
       ]
         .map(
           ([k, t, d]) => `<label class="check"><input type="checkbox" data-alert="${k}" ${settings.alerts?.[k] !== false ? 'checked' : ''}>
         <span><strong>${t}</strong><br><span class="muted small">${d}</span></span></label>`,
         )
         .join('')}
+      <div class="row">
+        <label for="recap" class="small">Récap du jour</label>
+        <select id="recap" class="select">${[0, 18, 19, 20, 21, 22].map((h) => `<option value="${h}" ${h === settings.recapHour ? 'selected' : ''}>${h ? `à ${h} h` : 'Désactivé'}</option>`).join('')}</select>
+      </div>
+      <p class="hint">${PHONE ? 'Sur le téléphone, le récap et les rappels apparaissent quand l’app est ouverte.' : 'Le récap et les rappels d’idées arrivent tant que l’app tourne.'}</p>
       <div class="row">${notifButtonHtml()}</div>
     </section>
     ${readersPanel}
@@ -2304,6 +2358,7 @@ async function renderSettings(token) {
       toast(err.message, 'error');
     }
   });
+  $('#recap').addEventListener('change', (e) => putSettings({ recapHour: Number(e.target.value) }, Number(e.target.value) ? 'Récap du jour activé.' : 'Récap du jour désactivé.'));
   $$('[data-alert]').forEach((c) =>
     c.addEventListener('change', () => putSettings({ alerts: { [c.dataset.alert]: c.checked } }, c.checked ? 'Alerte activée.' : 'Alerte désactivée.')),
   );

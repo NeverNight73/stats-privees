@@ -2,7 +2,11 @@
 import { readFile, writeFile, rename, mkdir, copyFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
-export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0 };
+export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0, recapHour: 20 };
+/** Hour of the evening recap; 0 = no recap. */
+export const RECAP_HOURS = [0, 18, 19, 20, 21, 22];
+export const MAX_IDEAS = 300;
+export const IDEA_MAX_LEN = 500;
 /** How long readings are kept, in days; 0 = forever. */
 export const KEEP_DAYS = [0, 7, 30, 365];
 export const STAT_KEYS = ['views', 'likes', 'comments', 'shares', 'saves'];
@@ -55,6 +59,7 @@ function emptyDb() {
     videos: {},
     watch: [],
     alerts: [],
+    ideas: [],
     settings: sanitizeSettings(DEFAULT_SETTINGS),
     meta: { lastAutoRun: null, alertSeq: 0 },
     health: normalizeHealth(null),
@@ -95,7 +100,22 @@ function normalizeWatch(w) {
       .sort(byTime),
   };
 }
-const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader'];
+const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea'];
+
+/** Video ideas: text, planned day (YYYY-MM-DD or null), done. */
+function normalizeIdeas(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const i of list) {
+    const text = typeof i?.text === 'string' ? i.text.trim().slice(0, IDEA_MAX_LEN) : '';
+    if (!text || typeof i.id !== 'string' || !/^[\w-]{1,40}$/.test(i.id) || seen.has(i.id)) continue;
+    seen.add(i.id);
+    const date = typeof i.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.date) && !Number.isNaN(Date.parse(i.date)) ? i.date : null;
+    out.push({ id: i.id, text, date, done: i.done === true });
+  }
+  return out.slice(0, MAX_IDEAS);
+}
 
 // ---------- reader health (see src/health.js) ----------
 const READER_STATUSES = ['unknown', 'ok', 'reader', 'blocked', 'offline', 'site'];
@@ -142,7 +162,8 @@ export function sanitizeSettings(s = {}) {
   return {
     autoRefreshHours: Math.min(h, 168),
     tiktokDetailed: s.tiktokDetailed !== false,
-    alerts: { milestone: al.milestone !== false, viral: al.viral !== false, drop: al.drop !== false },
+    alerts: { milestone: al.milestone !== false, viral: al.viral !== false, drop: al.drop !== false, record: al.record !== false },
+    recapHour: RECAP_HOURS.includes(Number(s.recapHour)) ? Number(s.recapHour) : DEFAULT_SETTINGS.recapHour,
     keepDays: KEEP_DAYS.includes(Number(s.keepDays)) ? Number(s.keepDays) : 0,
   };
 }
@@ -285,6 +306,7 @@ export function normalizeDb(raw) {
   }
   db.settings = sanitizeSettings({ ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) });
   db.alerts = (Array.isArray(raw.alerts) ? raw.alerts : []).map(normalizeAlert).filter(Boolean).slice(-MAX_ALERTS);
+  db.ideas = normalizeIdeas(raw.ideas);
   const watchIds = new Set();
   db.watch = (Array.isArray(raw.watch) ? raw.watch : [])
     .map(normalizeWatch)
@@ -376,6 +398,7 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
 
   function mergeInto(target, incoming) {
     for (const w of incoming.watch) if (!target.watch.some((x) => x.id === w.id) && target.watch.length < MAX_WATCH) target.watch.push(w);
+    for (const i of incoming.ideas) if (!target.ideas.some((x) => x.id === i.id) && target.ideas.length < MAX_IDEAS) target.ideas.push(i);
     for (const acc of incoming.accounts) {
       const existing = target.accounts.find((a) => a.id === acc.id);
       if (!existing) {
@@ -507,6 +530,24 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
         if (db.alerts.length > MAX_ALERTS) db.alerts.splice(0, db.alerts.length - MAX_ALERTS);
       }
       return added;
+    },
+    ideas: () => db.ideas,
+    addIdea(idea) {
+      const [n] = normalizeIdeas([idea]);
+      if (n) db.ideas.push(n);
+      return n ?? null;
+    },
+    updateIdea(id, patch) {
+      const at = db.ideas.findIndex((i) => i.id === id);
+      if (at < 0) return null;
+      const [n] = normalizeIdeas([{ ...db.ideas[at], ...patch, id }]);
+      if (n) db.ideas[at] = n;
+      return n ?? null;
+    },
+    removeIdea(id) {
+      const before = db.ideas.length;
+      db.ideas = db.ideas.filter((i) => i.id !== id);
+      return db.ideas.length !== before;
     },
     watchList: () => db.watch,
     getWatch: (id) => db.watch.find((w) => w.id === id) ?? null,

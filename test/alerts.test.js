@@ -128,6 +128,6 @@ describe('alert storage', () => {
     assert.equal(s.unreadAlerts(), 0);
     s.removeAccount('tiktok-1');
     assert.equal(s.alerts().length, 0);
-    assert.deepEqual(s.updateSettings({ alerts: { viral: false } }).alerts, { milestone: true, viral: false, drop: true });
+    assert.deepEqual(s.updateSettings({ alerts: { viral: false } }).alerts, { milestone: true, viral: false, drop: true, record: true });
   });
 });

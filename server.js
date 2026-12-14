@@ -4,7 +4,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openStore, MAX_NOTES, NOTE_MAX_LEN } from './src/store.js';
+import { openStore, MAX_NOTES, NOTE_MAX_LEN, MAX_IDEAS, IDEA_MAX_LEN } from './src/store.js';
 import { createNet } from './src/net.js';
 import { createMedia } from './src/media.js';
 import { createTracker } from './src/tracker.js';
@@ -100,6 +100,22 @@ async function readJson(req, maxBytes = MAX_BODY) {
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new UserError('Objet JSON attendu.');
   return data;
+}
+
+/** The fields of an idea present in the request. */
+function parseIdea(body) {
+  const out = {};
+  if ('text' in body) {
+    out.text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!out.text) throw new UserError('Écris l’idée.');
+    if (out.text.length > IDEA_MAX_LEN) throw new UserError(`Idée trop longue (${IDEA_MAX_LEN} caractères max.).`);
+  }
+  if ('date' in body) {
+    if (body.date && !(/^\d{4}-\d{2}-\d{2}$/.test(body.date) && !Number.isNaN(Date.parse(body.date)))) throw new UserError('Date invalide.');
+    out.date = body.date || null;
+  }
+  if ('done' in body) out.done = body.done === true;
+  return out;
 }
 
 function parseManualSnapshot(body) {
@@ -513,6 +529,28 @@ export async function createApp({
           { label: 'favoris', get: (h) => h.saves },
         ]);
         return send(res, 200, csv, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="video-${w.id}.csv"` });
+      }
+    }
+    if (r0 === 'ideas') {
+      if (!r1 && m === 'GET') return json(res, 200, store.ideas());
+      if (!r1 && m === 'POST') {
+        const idea = parseIdea(await readJson(req));
+        if (!idea.text) throw new UserError('Écris l’idée.');
+        if (store.ideas().length >= MAX_IDEAS) throw new UserError(`${MAX_IDEAS} idées au maximum : supprimes-en d’anciennes.`);
+        const made = store.addIdea({ date: null, ...idea, id: `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` });
+        await store.save();
+        return json(res, 201, made);
+      }
+      if (r1 && m === 'PUT') {
+        const made = store.updateIdea(r1, parseIdea(await readJson(req)));
+        if (!made) throw new UserError('Idée introuvable.', 404);
+        await store.save();
+        return json(res, 200, made);
+      }
+      if (r1 && m === 'DELETE') {
+        if (!store.removeIdea(r1)) throw new UserError('Idée introuvable.', 404);
+        await store.save();
+        return json(res, 204);
       }
     }
     if (r0 === 'alerts' && !r1 && m === 'GET') {

@@ -2540,3 +2540,13 @@ dialog .muted {
     background: CanvasText;
   }
 }
+
+/* records and video ideas */
+.records dd { display: grid; gap: 4px; margin: 0; }
+.records .fig { font-size: 1.25rem; }
+.records .sub { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .strip.records { grid-template-columns: 1fr 1fr; } }
+.idea input[type='checkbox'] { width: 18px; height: 18px; flex: none; }
+.idea.done .note-text { text-decoration: line-through; color: var(--ink-3); }
+.notes-list li.idea { display: flex; align-items: center; gap: 12px; }
+.idea .note-body { flex: 1; min-width: 0; }

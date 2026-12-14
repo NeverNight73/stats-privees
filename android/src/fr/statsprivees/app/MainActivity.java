@@ -276,6 +276,12 @@ public class MainActivity extends Activity {
       });
     }
 
+    /** Followers shown by the home screen widget (StatsWidget). */
+    @JavascriptInterface
+    public void setWidget(String json) {
+      if (json != null && json.length() < 4000) StatsWidget.store(MainActivity.this, json);
+    }
+
     @JavascriptInterface
     public int version() {
       return versionCode;

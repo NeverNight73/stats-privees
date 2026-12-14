@@ -1,10 +1,14 @@
 // Alerts: milestone crossed, video taking off, unusual follower drop. Pure functions.
-import { DAY, HOUR, valueAt, lastWith, median, splitVideos, dayKey } from '../public/lib/metrics.js';
+import { DAY, HOUR, valueAt, lastWith, median, splitVideos, dayKey, interpolateAt } from '../public/lib/metrics.js';
+import { dayGains, weekGains, bestGain } from '../public/lib/records.js';
+import { viewsAtAge } from '../public/lib/growth.js';
 
 export const MILESTONES = [
   100, 250, 500, 1e3, 2.5e3, 5e3, 1e4, 2.5e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9,
 ];
-export const ALERT_TYPES = ['milestone', 'viral', 'drop'];
+export const ALERT_TYPES = ['milestone', 'viral', 'drop', 'record'];
+/** Smallest gain worth calling a record (below that it is noise). */
+const RECORD_MIN_GAIN = 5;
 
 const nf = new Intl.NumberFormat('fr-FR');
 const fmt = (n) => nf.format(Math.round(n));
@@ -83,6 +87,8 @@ export function detectAlerts({ account, prevFollowers, snaps, videos, enabled, n
     }
   }
 
+  if (enabled.record) out.push(...recordAlerts({ account, name, snaps, videos, followers, approx: last?.followersApprox, now }));
+
   if (enabled.viral) {
     const { current } = splitVideos(account, videos);
     // Typical pace: median lifetime views per hour of this account's videos older than a day.
@@ -105,4 +111,76 @@ export function detectAlerts({ account, prevFollowers, snaps, videos, enabled, n
     }
   }
   return out;
+}
+
+/** Best day, best week and fastest first 24 h beaten. Rounded follower counts are left out. */
+function recordAlerts({ account, name, snaps, videos, followers, approx, now }) {
+  const out = [];
+  const alert = (key, title, body, extra = {}) => out.push({ key, type: 'record', accountId: account.id, title, body, ...extra });
+  if (followers != null && !approx) {
+    const today = dayKey(now);
+    const days = dayGains(snaps);
+    const current = days.find((d) => d.day === today);
+    const past = days.filter((d) => d.day < today);
+    if (current && past.length >= 7 && current.gain >= RECORD_MIN_GAIN && current.gain > bestGain(past).gain) {
+      alert(`record:day:${account.id}:${today}`, `Record pour ${name} : meilleure journée`, `+${fmt(current.gain)} abonnés aujourd’hui.`);
+    }
+    const before = interpolateAt(snaps, 'followers', now - 7 * DAY);
+    const weeks = weekGains(snaps).filter((w) => Date.parse(w.t) <= now - 7 * DAY);
+    const week = before == null ? 0 : Math.round(followers - before);
+    if (weeks.length >= 14 && week >= RECORD_MIN_GAIN && week > bestGain(weeks).gain) {
+      alert(`record:week:${account.id}:${Math.floor(now / (7 * DAY))}`, `Record pour ${name} : meilleure semaine`, `+${fmt(week)} abonnés en 7 jours.`);
+    }
+  }
+  for (const v of videos) {
+    const age = v.published ? now - Date.parse(v.published) : NaN;
+    if (!(age >= DAY && age <= 3 * DAY)) continue;
+    const views = viewsAtAge(v, DAY);
+    const others = videos.filter((o) => o.id !== v.id).map((o) => viewsAtAge(o, DAY)).filter((x) => x != null);
+    if (views != null && others.length >= 3 && views > Math.max(...others)) {
+      alert(`record:video:${account.id}:${v.id}`, `Record pour ${name} : démarrage le plus rapide`, `« ${(v.title || 'Sans titre').slice(0, 80)} » : ${fmt(views)} vues en 24 h.`, { videoId: v.id });
+    }
+  }
+  return out;
+}
+
+const signedFmt = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${fmt(Math.abs(n))}`;
+
+/**
+ * The evening summary: what today's readings added. Null before `hour`, when the recap is off
+ * (hour 0) or when nothing was read today.
+ * @param {{account: object, snaps: object[]}[]} items
+ */
+export function dailyRecap(items, now, hour) {
+  if (!hour || new Date(now).getHours() < hour) return null;
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  const gainOf = (snaps, field) => {
+    const last = lastWith(snaps, field);
+    if (!last || Date.parse(last.t) < midnight) return null;
+    const base = valueAt(snaps, field, midnight);
+    return base && base[field] != null ? last[field] - base[field] : null;
+  };
+  const rows = items
+    .map(({ account, snaps }) => ({ name: account.name || account.handle || account.id, followers: gainOf(snaps, 'followers'), views: gainOf(snaps, 'views'), approx: Boolean(lastWith(snaps, 'followers')?.followersApprox) }))
+    .filter((r) => r.followers != null);
+  if (!rows.length) return null;
+  const sum = (key) => rows.reduce((s, r) => s + (r[key] ?? 0), 0);
+  const about = (r) => (r.approx ? '≈ ' : '');
+  const detail = rows.length > 1 ? rows.map((r) => `${r.name} ${about(r)}${signedFmt(r.followers)}`).join(', ') : rows[0].name;
+  return {
+    key: `recap:${dayKey(now)}`,
+    type: 'recap',
+    accountId: null,
+    title: `Ta journée : ${rows.some((r) => r.approx) ? '≈ ' : ''}${signedFmt(sum('followers'))} abonnés`,
+    body: `${rows.some((r) => r.views != null) ? `${signedFmt(sum('views'))} vues · ` : ''}${detail}`,
+  };
+}
+
+/** Ideas planned for today, from 9 in the morning. */
+export function ideaReminders(ideas, now) {
+  if (new Date(now).getHours() < 9) return [];
+  const today = dayKey(now);
+  return ideas
+    .filter((i) => !i.done && i.date === today)
+    .map((i) => ({ key: `idea:${i.id}:${i.date}`, type: 'idea', accountId: null, title: 'Vidéo prévue aujourd’hui', body: i.text }));
 }
