@@ -197,7 +197,7 @@ describe('server API', () => {
 
   test('settings round-trip and sanitising', async () => {
     const r = await api('PUT', '/api/settings', { autoRefreshHours: 3, tiktokDetailed: false, injected: 'x' });
-    assert.deepEqual(r.data, { autoRefreshHours: 3, tiktokDetailed: false, alerts: { milestone: true, viral: true, drop: true, record: true }, recapHour: 20, keepDays: 0 });
+    assert.deepEqual(r.data, { autoRefreshHours: 3, tiktokDetailed: false, alerts: { milestone: true, viral: true, drop: true, record: true }, recapHour: 20, keepDays: 0, checkUpdates: true });
     assert.deepEqual((await api('GET', '/api/settings')).data.autoRefreshHours, 3);
     const st = await api('GET', '/api/status');
     assert.equal(st.data.refreshingAll, false);

@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openStore, MAX_NOTES, NOTE_MAX_LEN, MAX_IDEAS, IDEA_MAX_LEN } from './src/store.js';
+import { createUpdateChecker } from './src/update.js';
+import { VERSION } from './public/lib/version.js';
 import { createNet } from './src/net.js';
 import { createMedia } from './src/media.js';
 import { createTracker } from './src/tracker.js';
@@ -156,9 +158,24 @@ export async function createApp({
   const media = await createMedia(path.join(dataDir, 'media'), net);
   const health = createHealth({ store, net, log });
   const tracker = createTracker({ store, net, media, log, health, ...trackerOptions });
+  const updates = createUpdateChecker({ net, current: VERSION, log });
+  /** Newer release published on GitHub, or null; raises one alert per new version. */
+  async function checkUpdate() {
+    if (!store.settings.checkUpdates) return null;
+    const found = await updates.check();
+    if (found) {
+      const added = store.addAlerts([{ key: `update:${found.version}`, type: 'update', accountId: null, title: `Mise à jour ${found.version} disponible`, body: 'Ouvre Stats Privées pour la télécharger.' }]);
+      if (added.length) await store.save();
+    }
+    return found;
+  }
+  let updateTimers = [];
   if (autoSchedule) {
     tracker.schedule();
     health.start();
+    const run = () => checkUpdate().catch((err) => log.warn?.(err));
+    updateTimers = [setTimeout(run, 30000), setInterval(run, 6 * 3600000)];
+    updateTimers.forEach((t) => t.unref?.());
   }
   const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
@@ -167,14 +184,6 @@ export async function createApp({
   const lanServers = new Map(); // ip -> http.Server
   /** Request arrived on a Wi-Fi listener (not on 127.0.0.1): password required. */
   const viaLan = (req) => !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.localAddress);
-  /** Version of package.json ("?" in the Android app, which does not carry it). */
-  const appVersion = async () => {
-    try {
-      return JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version ?? '?';
-    } catch {
-      return '?';
-    }
-  };
   const mainPort = () => server.address()?.port ?? null;
   let lanTimer = null;
   /** Opens one listener per Wi-Fi/Ethernet address; re-run every minute to follow address changes. */
@@ -426,13 +435,13 @@ export async function createApp({
     // Settings that only make sense from this PC (never from the phone).
     if (['lan', 'system', 'autostart', 'shutdown', 'import'].includes(r0) && viaLan(req)) throw new UserError('Ce réglage se change uniquement depuis l’ordinateur.', 403);
     if (r0 === 'system' && m === 'GET') return json(res, 200, await system.info());
-    if (r0 === 'version' && m === 'GET') return json(res, 200, { version: await appVersion() });
+    if (r0 === 'version' && m === 'GET') return json(res, 200, { version: VERSION });
     // A text file the user can read and send when something goes wrong. PC or app itself only.
     if (r0 === 'diagnostic' && m === 'GET') {
       if (viaLan(req)) throw new UserError('Le diagnostic se crée depuis l’ordinateur.', 403);
       const log = await readFile(path.join(dataDir, 'app.log'), 'utf8').catch(() => '');
       const text = diagnosticText({
-        version: await appVersion(),
+        version: VERSION,
         platform: process.platform,
         node: process.version,
         accounts: store.listAccounts(),
@@ -531,6 +540,7 @@ export async function createApp({
         return send(res, 200, csv, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="video-${w.id}.csv"` });
       }
     }
+    if (r0 === 'update' && m === 'GET') return json(res, 200, { current: VERSION, update: await checkUpdate() });
     if (r0 === 'ideas') {
       if (!r1 && m === 'GET') return json(res, 200, store.ideas());
       if (!r1 && m === 'POST') {
@@ -667,6 +677,7 @@ export async function createApp({
     close() {
       tracker.stop();
       health.stop();
+      updateTimers.forEach(clearTimeout);
       const lanClosed = stopLan();
       return new Promise((resolve) => {
         // Write readings still waiting in memory, then stop.

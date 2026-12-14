@@ -2,7 +2,7 @@
 import { readFile, writeFile, rename, mkdir, copyFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
-export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0, recapHour: 20 };
+export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0, recapHour: 20, checkUpdates: true };
 /** Hour of the evening recap; 0 = no recap. */
 export const RECAP_HOURS = [0, 18, 19, 20, 21, 22];
 export const MAX_IDEAS = 300;
@@ -100,7 +100,7 @@ function normalizeWatch(w) {
       .sort(byTime),
   };
 }
-const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea'];
+const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea', 'update'];
 
 /** Video ideas: text, planned day (YYYY-MM-DD or null), done. */
 function normalizeIdeas(list) {
@@ -162,6 +162,7 @@ export function sanitizeSettings(s = {}) {
   return {
     autoRefreshHours: Math.min(h, 168),
     tiktokDetailed: s.tiktokDetailed !== false,
+    checkUpdates: s.checkUpdates !== false,
     alerts: { milestone: al.milestone !== false, viral: al.viral !== false, drop: al.drop !== false, record: al.record !== false },
     recapHour: RECAP_HOURS.includes(Number(s.recapHour)) ? Number(s.recapHour) : DEFAULT_SETTINGS.recapHour,
     keepDays: KEEP_DAYS.includes(Number(s.keepDays)) ? Number(s.keepDays) : 0,

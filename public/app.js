@@ -48,7 +48,7 @@ const NAV = [
   ['alertes', 'Alertes', 'bell'],
   ['reglages', 'Réglages', 'settings'],
 ];
-const ALERT_ICON = { milestone: 'flag', viral: 'rocket', drop: 'down', reader: 'alert', record: 'trend', recap: 'bell', idea: 'bulb' };
+const ALERT_ICON = { milestone: 'flag', viral: 'rocket', drop: 'down', reader: 'alert', record: 'trend', recap: 'bell', idea: 'bulb', update: 'download' };
 
 // ---------- preferences (per browser, optional) ----------
 const DEFAULT_PREFS = {
@@ -2242,6 +2242,8 @@ async function renderSettings(token) {
     <section class="panel">
       <h2>À propos</h2>
       <p class="prose">Version <strong id="app-version">…</strong></p>
+      <label class="check"><input type="checkbox" id="check-updates" ${settings.checkUpdates !== false ? 'checked' : ''}>
+        <span><strong>Signaler les mises à jour</strong><br><span class="muted small">L’app demande à GitHub s’il existe une version plus récente. Aucune donnée n’est envoyée.</span></span></label>
       ${lan || PHONE ? `<div class="row"><a class="btn" href="/api/diagnostic" download>${icon('download', 15)}Créer un diagnostic</a></div>
       <p class="hint">Un fichier texte à envoyer en cas de problème. Il ne contient ni tes comptes, ni tes chiffres, ni ton nom Windows ; relis-le avant de l’envoyer.</p>` : ''}
     </section>
@@ -2358,6 +2360,7 @@ async function renderSettings(token) {
       toast(err.message, 'error');
     }
   });
+  $('#check-updates').addEventListener('change', (e) => putSettings({ checkUpdates: e.target.checked }, e.target.checked ? 'Mises à jour signalées.' : 'Mises à jour ignorées.'));
   $('#recap').addEventListener('change', (e) => putSettings({ recapHour: Number(e.target.value) }, Number(e.target.value) ? 'Récap du jour activé.' : 'Récap du jour désactivé.'));
   $$('[data-alert]').forEach((c) =>
     c.addEventListener('change', () => putSettings({ alerts: { [c.dataset.alert]: c.checked } }, c.checked ? 'Alerte activée.' : 'Alerte désactivée.')),
@@ -2458,4 +2461,26 @@ if (PHONE) {
 applyTheme();
 router();
 pollStatus();
+/** Banner when a newer version is published on GitHub (PC, Android app and phone browser). */
+let dismissedUpdate = null;
+async function checkUpdate() {
+  const r = await api('GET', '/api/update').catch(() => null);
+  const u = r?.update;
+  if (!u || u.version === dismissedUpdate || document.querySelector('.app-update')) return;
+  const android = PHONE || /Android/i.test(navigator.userAgent);
+  const link = (android ? u.apk : u.exe) ?? u.page;
+  const bar = document.createElement('div');
+  bar.className = 'app-update';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `${icon('download', 16)}<span>Mise à jour ${F.esc(u.version)} disponible.</span><a class="btn small primary" href="${F.esc(F.safeUrl(link))}" rel="noopener noreferrer">Télécharger</a><button type="button" class="btn ghost icon small" aria-label="Plus tard">${icon('close', 14)}</button>`;
+  bar.querySelector('button').addEventListener('click', () => {
+    dismissedUpdate = u.version;
+    bar.remove();
+  });
+  bar.querySelector('a').addEventListener('click', () => toast(android ? 'Ouvre le fichier téléchargé pour installer la mise à jour.' : 'Une fois téléchargé, ouvre le fichier : il remplace l’ancienne version.'));
+  document.body.appendChild(bar);
+}
+
 checkAppUpdate();
+checkUpdate();
+setInterval(checkUpdate, 6 * 3600000);
