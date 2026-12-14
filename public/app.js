@@ -6,6 +6,7 @@ import { icon } from './lib/icons.js';
 import { growthPanelsHtml, noteEffectHtml, recordsPanelHtml } from './lib/growth-ui.js';
 import { ideasHtml } from './lib/ideas-ui.js';
 import { widgetRows } from './lib/widget.js';
+import { accentVars, hueColor, mix, normalizeHex, parseColor, readable } from './lib/custom.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -46,6 +47,7 @@ const NAV = [
   ['bilan', 'Bilan de la semaine', 'trend'],
   ['idees', 'Carnet d’idées', 'bulb'],
   ['alertes', 'Alertes', 'bell'],
+  ['personnaliser', 'Personnaliser', 'palette'],
   ['reglages', 'Réglages', 'settings'],
 ];
 const ALERT_ICON = { milestone: 'flag', viral: 'rocket', drop: 'down', reader: 'alert', record: 'trend', recap: 'bell', idea: 'bulb', update: 'download' };
@@ -66,6 +68,11 @@ const DEFAULT_PREFS = {
   group: 'all',
   period: 'week',
   skin: 'classic',
+  accent: null,
+  zoom: '1',
+  corners: 'theme',
+  figures: 'theme',
+  compact: false,
 };
 const SKINS = [['classic', 'Studio'], ['neon', 'Néon'], ['verre', 'Verre'], ['epure', 'Épuré'], ['riso', 'Riso'], ['brume', 'Brume'], ['archive', 'Archive'], ['terre', 'Terre'], ['telemetrie', 'Télémétrie'], ['bonbon', 'Bonbon']];
 const GROUPS = { mine: 'Mes comptes', rival: 'Concurrents' };
@@ -92,8 +99,13 @@ const prefs = (() => {
     group: ['all', 'mine', 'rival'],
     period: M.PERIOD_KINDS,
     skin: SKINS.map(([k]) => k),
+    zoom: ['0.9', '1', '1.1', '1.2'],
+    corners: ['theme', 'square', 'round'],
+    figures: ['theme', 'din', 'sans', 'mono', 'serif'],
   };
   for (const [k, list] of Object.entries(allowed)) if (!list.includes(prefs[k])) prefs[k] = DEFAULT_PREFS[k];
+  prefs.accent = normalizeHex(prefs.accent);
+  prefs.compact = prefs.compact === true;
   if (typeof prefs.metric !== 'string') prefs.metric = 'followers';
   if (!Array.isArray(prefs.cmpSel) || !prefs.cmpSel.every((x) => typeof x === 'string')) prefs.cmpSel = null;
 })();
@@ -251,6 +263,8 @@ function applyTheme() {
   else root.dataset.theme = prefs.theme;
   if (prefs.skin === 'classic') delete root.dataset.skin;
   else root.dataset.skin = prefs.skin;
+  applyCustom();
+  $$('[data-mode-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.modePick === prefs.theme)));
   const btn = $('#theme');
   btn.innerHTML = icon(THEME_ICON[prefs.theme], 17);
   btn.title = `Thème ${THEME_LABEL[prefs.theme]}`;
@@ -458,6 +472,7 @@ async function router({ quiet = false } = {}) {
     else if (page === 'bilan') await renderReport(token);
     else if (page === 'video' && id) await renderVideo(id, token);
     else if (page === 'reglages') await renderSettings(token);
+    else if (page === 'personnaliser') await renderCustom(token);
     else await renderDashboard(token);
   } catch (err) {
     if (token === renderToken) {
@@ -2086,6 +2101,174 @@ function readersBannerHtml(h, accounts) {
 }
 
 // ---------- settings ----------
+// ---------- personnaliser ----------
+const ACCENTS = [['#2b47d9', 'Bleu'], ['#0e8a9c', 'Turquoise'], ['#14804a', 'Vert'], ['#b7791f', 'Ambre'], ['#d9530f', 'Orange'], ['#d22f27', 'Rouge'], ['#c4146b', 'Rose'], ['#7c3aed', 'Violet']];
+const ZOOMS = [['0.9', 'Petit'], ['1', 'Normal'], ['1.1', 'Grand'], ['1.2', 'Très grand']];
+const CORNERS = { theme: ['Ceux du style'], square: ['Droits', '2px', '2px'], round: ['Très arrondis', '24px', '999px'] };
+const FIGURES = {
+  theme: ['Ceux du style'],
+  din: ['Étroits', "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif"],
+  sans: ['Simples', "'Segoe UI Variable Display', 'Segoe UI', Roboto, sans-serif"],
+  mono: ['Machine à écrire', "Consolas, 'Roboto Mono', monospace"],
+  serif: ['Avec empattements', "Georgia, 'Noto Serif', serif"],
+};
+const ACCENT_KEYS = ['accent', 'accent-hover', 'accent-ink', 'accent-wash', 'btn-fill', 'btn-fill-hover', 'series-1', 'accent-on-dark'];
+
+/** Apply the choices of the "Personnaliser" page on top of the current style. */
+function applyCustom() {
+  const root = document.documentElement;
+  for (const k of ACCENT_KEYS) root.style.removeProperty(`--${k}`);
+  delete root.dataset.accent;
+  if (prefs.accent) {
+    const css = getComputedStyle(root);
+    const paper = css.getPropertyValue('--paper').trim();
+    const [r, g, b, a] = parseColor(css.getPropertyValue('--panel').trim()) || [255, 255, 255, 1];
+    const panel = mix(`rgb(${r}, ${g}, ${b})`, paper, a);
+    const vars = accentVars(prefs.accent, { paper, panel });
+    // Studio keeps its rail and counter dark in light mode too: they need their own shade.
+    vars['accent-on-dark'] = readable(prefs.accent, ['#12151c', '#1d222d'], 4.5);
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(`--${k}`, v);
+    root.dataset.accent = '';
+  }
+  const [, panelRadius, controlRadius] = CORNERS[prefs.corners];
+  const figure = FIGURES[prefs.figures][1];
+  for (const [name, value] of [['--r-panel', panelRadius], ['--r-ctl', controlRadius], ['--font-figure', figure]]) {
+    if (value) root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
+  }
+  root.style.setProperty('--ui-zoom', prefs.zoom);
+  root.toggleAttribute('data-compact', prefs.compact);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyCustom);
+
+async function renderCustom(token) {
+  if (token !== renderToken) return;
+  const select = (id, label, options, current) =>
+    `<div class="row"><label for="${id}" class="small">${label}</label><select id="${id}" class="select">${options.map(([v, l]) => `<option value="${v}" ${v === current ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  view.innerHTML = `
+  <header class="page-head"><div><h1>Personnaliser</h1><p class="lede">L’apparence de l’app sur cet appareil. Chaque choix s’applique tout de suite.</p></div></header>
+  <div class="settings-grid">
+    <section class="panel">
+      <h2>Couleur principale</h2>
+      <p class="prose">Boutons, liens et courbes. L’app l’éclaircit ou la fonce si besoin pour qu’elle reste lisible.</p>
+      <div class="swatches" role="group" aria-label="Couleur principale">
+        <button type="button" class="swatch swatch-none" data-accent-pick="" title="Couleur du style">Style</button>
+        ${ACCENTS.map(([c, l]) => `<button type="button" class="swatch" data-accent-pick="${c}" title="${l}" aria-label="${l}"></button>`).join('')}
+      </div>
+      <div class="row"><label for="hue" class="small">Autre teinte</label><input type="range" id="hue" class="hue" min="0" max="359" value="220"></div>
+      <div class="row"><label for="hex" class="small">Code couleur</label><input id="hex" class="input hex" type="text" maxlength="7" placeholder="#2b47d9" autocomplete="off" spellcheck="false" value="${prefs.accent || ''}"></div>
+      <div class="preview" aria-hidden="true">
+        <span class="fig preview-figure">12 480</span>
+        <span class="btn primary">Bouton</span>
+        <span class="preview-link">Lien</span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Style</h2>
+      <div class="skins" role="group" aria-label="Style">${SKINS.map(([k, l]) => `<button type="button" class="skin skin-${k}" data-skin-pick="${k}" aria-pressed="${prefs.skin === k}"><i aria-hidden="true"></i><span>${l}</span></button>`).join('')}</div>
+    </section>
+    <section class="panel">
+      <h2>Clair ou sombre</h2>
+      <div class="seg" role="group" aria-label="Clair ou sombre">${THEMES.map((t) => `<button type="button" data-mode-pick="${t}" aria-pressed="${prefs.theme === t}">${icon(THEME_ICON[t], 15)}${{ auto: 'Automatique', light: 'Clair', dark: 'Sombre' }[t]}</button>`).join('')}</div>
+      <p class="hint">« Automatique » suit le réglage de l’appareil. Le style Néon est toujours sombre.</p>
+    </section>
+    <section class="panel">
+      <h2>Affichage</h2>
+      ${select('zoom', 'Taille du contenu', ZOOMS, prefs.zoom)}
+      ${select('corners', 'Coins', Object.entries(CORNERS).map(([v, [l]]) => [v, l]), prefs.corners)}
+      ${select('figures', 'Chiffres', Object.entries(FIGURES).map(([v, [l]]) => [v, l]), prefs.figures)}
+      <p class="hint">« Coins » change les blocs, les boutons et les champs ; certains petits éléments gardent leur forme.</p>
+      <label class="check"><input type="checkbox" id="compact" ${prefs.compact ? 'checked' : ''}><span><strong>Affichage compact</strong><br><span class="muted small">Moins d’espace entre les blocs, pour en voir plus à l’écran.</span></span></label>
+      <div class="row"><button type="button" id="reset-look" class="btn">Tout remettre par défaut</button></div>
+    </section>
+  </div>`;
+
+  const choose = (patch) => {
+    Object.assign(prefs, patch);
+    savePrefs();
+    applyTheme();
+  };
+  const markAccent = () => $$('[data-accent-pick]').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.accentPick || null) === prefs.accent)));
+  const setAccent = (accent) => {
+    choose({ accent });
+    $('#hex').value = accent || '';
+    $('#hex').removeAttribute('aria-invalid');
+    markAccent();
+  };
+  markAccent();
+  // the app's security policy blocks style="…" in markup: colour the swatches from here
+  $$('[data-accent-pick]').forEach((x) => x.dataset.accentPick && x.style.setProperty('--sw', x.dataset.accentPick));
+  $$('[data-accent-pick]').forEach((b) => b.addEventListener('click', () => setAccent(b.dataset.accentPick || null)));
+  $('#hue').addEventListener('input', (e) => setAccent(hueColor(Number(e.target.value))));
+  $('#hex').addEventListener('change', (e) => {
+    const value = e.target.value.trim();
+    const hex = normalizeHex(value);
+    if (hex || !value) return setAccent(hex);
+    e.target.setAttribute('aria-invalid', 'true');
+    toast('Code couleur non reconnu. Exemple : #2b47d9', 'error');
+  });
+  $$('[data-skin-pick]').forEach((b) =>
+    b.addEventListener('click', () => {
+      choose({ skin: b.dataset.skinPick });
+      $$('[data-skin-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }),
+  );
+  $$('[data-mode-pick]').forEach((b) => b.addEventListener('click', () => choose({ theme: b.dataset.modePick })));
+  for (const id of ['zoom', 'corners', 'figures']) $(`#${id}`).addEventListener('change', (e) => choose({ [id]: e.target.value }));
+  $('#compact').addEventListener('change', (e) => choose({ compact: e.target.checked }));
+  $('#reset-look').addEventListener('click', () => {
+    choose({ skin: 'classic', theme: 'auto', accent: null, zoom: '1', corners: 'theme', figures: 'theme', compact: false });
+    renderCustom(renderToken);
+    toast('Apparence remise par défaut.');
+  });
+}
+
+/** Automatic backup: not offered to a phone browsing the PC over Wi-Fi (the server refuses it). */
+async function autoBackupBlock() {
+  const box = $('#auto-backup');
+  if (!box) return;
+  let b;
+  try {
+    b = await api('GET', '/api/backup');
+  } catch {
+    return;
+  }
+  const android = b.kind === 'android';
+  if (android && !window.Native?.backupChoose) return;
+  box.innerHTML = `
+    <h3 class="chart-sub">Sauvegarde automatique</h3>
+    <p class="prose">L’app écrit la sauvegarde dans un dossier choisi, et garde aussi la précédente. ${android ? 'Elle se fait quand l’app est ouverte.' : 'Avec un dossier partagé, tu peux la reprendre sur le téléphone avec « Importer ».'}</p>
+    <div class="row"><label for="backup-mode" class="small">Fréquence</label><select id="backup-mode" class="select">${[['off', 'Désactivée'], ['daily', 'Une fois par jour'], ['weekly', 'Une fois par semaine']].map(([v, l]) => `<option value="${v}" ${v === b.mode ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    ${
+      android
+        ? `<div class="row"><button type="button" class="btn" id="backup-choose">Choisir le dossier</button><span class="small muted">${b.folder ? F.esc(b.folder) : 'Aucun dossier choisi'}</span></div>`
+        : `<form class="row" id="backup-form"><label class="sr-only" for="backup-dir">Dossier de sauvegarde</label><input id="backup-dir" class="input backup-dir" list="backup-suggestions" placeholder="C:\\Users\\…\\Documents\\Sauvegardes" value="${F.esc(b.folder)}" autocomplete="off" spellcheck="false"><datalist id="backup-suggestions">${b.suggestions.map((s) => `<option value="${F.esc(s)}"></option>`).join('')}</datalist><button class="btn" type="submit">Enregistrer le dossier</button></form>
+    ${!b.folder && b.suggestions.length ? `<p class="hint">Proposition : <code>${F.esc(b.suggestions[0])}</code></p>` : ''}`
+    }
+    <p class="hint">Un dossier synchronisé (OneDrive, Google Drive…) envoie une copie de tes données sur internet.</p>
+    ${b.error ? `<p class="alert err" role="alert">${icon('alert', 16)}<span>${F.esc(b.error)}</span></p>` : ''}
+    <div class="row"><button type="button" class="btn" id="backup-now">Sauvegarder maintenant</button><span class="small muted">${b.at ? `Dernière sauvegarde le ${F.dateTime(new Date(b.at).toISOString())}` : 'Aucune sauvegarde pour l’instant'}</span></div>`;
+  const send = async (method, path, body, done) => {
+    try {
+      const next = await api(method, path, body);
+      if (next.error && done) toast(next.error, 'error');
+      else if (done) toast(done);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    autoBackupBlock();
+  };
+  $('#backup-mode').addEventListener('change', (e) => send('PUT', '/api/backup', { mode: e.target.value }));
+  $('#backup-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    send('PUT', '/api/backup', { dir: $('#backup-dir').value }, 'Dossier enregistré.');
+  });
+  $('#backup-now').addEventListener('click', () => send('POST', '/api/backup', {}, 'Sauvegarde écrite.'));
+  $('#backup-choose')?.addEventListener('click', () => window.Native.backupChoose());
+}
+// the Android app calls this once the folder is picked
+window.__backupChosen = () => api('PUT', '/api/backup', { reset: true }).finally(autoBackupBlock);
+
 async function renderSettings(token) {
   const [settings, status, sys, lan, health, accountsList, apkInfo] = await Promise.all([
     api('GET', '/api/settings'),
@@ -2176,11 +2359,6 @@ async function renderSettings(token) {
   <header class="page-head"><div><h1>Réglages</h1><p class="lede">Fréquence des relevés, sauvegardes, et ce que l’app peut lire sans API.</p></div></header>
   <div class="settings-grid">
     <section class="panel">
-      <h2>Apparence</h2>
-      <p class="prose">Choisis le style de l’app. Le bouton en bas de la barre latérale bascule entre clair et sombre (Néon est toujours sombre).</p>
-      <div class="skins" role="group" aria-label="Style">${SKINS.map(([k, l]) => `<button type="button" class="skin skin-${k}" data-skin-pick="${k}" aria-pressed="${prefs.skin === k}"><i aria-hidden="true"></i><span>${l}</span></button>`).join('')}</div>
-    </section>
-    <section class="panel">
       <h2>Relevés automatiques</h2>
       <p class="prose">Tant que l’app tourne, chaque compte est relevé à intervalle régulier. Chaque relevé ajoute un point aux courbes.</p>
       <div class="row">
@@ -2238,6 +2416,7 @@ async function renderSettings(token) {
         </div>
         <div class="row"><button class="btn" type="submit">${icon('upload', 15)}Importer la sauvegarde</button></div>
       </form>
+      <div id="auto-backup"></div>
     </section>
     <section class="panel">
       <h2>À propos</h2>
@@ -2284,17 +2463,10 @@ async function renderSettings(token) {
     }
   };
   $('#auto').addEventListener('change', (e) => putSettings({ autoRefreshHours: Number(e.target.value) }, 'Fréquence enregistrée.'));
+  autoBackupBlock();
   api('GET', '/api/version')
     .then((v) => ($('#app-version').textContent = v.version))
     .catch(() => {});
-  $$('[data-skin-pick]').forEach((b) =>
-    b.addEventListener('click', () => {
-      prefs.skin = b.dataset.skinPick;
-      savePrefs();
-      applyTheme();
-      $$('[data-skin-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    }),
-  );
   $('#tt-detail').addEventListener('change', (e) => putSettings({ tiktokDetailed: e.target.checked }, 'Réglage TikTok enregistré.'));
   let keepDays = settings.keepDays ?? 0;
   $('#keep').addEventListener('change', async (e) => {

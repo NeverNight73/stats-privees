@@ -6,7 +6,9 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -18,23 +20,48 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Home screen widget: followers of the followed accounts, as of the last time the app was open
- * (the engine only runs inside the app). The page hands the figures over through window.Native.
+ * Home screen widgets (this one: the list; StatsWidgetSmall: one big counter). Figures are those of
+ * the last time the app was open (the engine only runs inside the app); the page hands them over
+ * through window.Native.
  */
 public class StatsWidget extends AppWidgetProvider {
   private static final String PREFS = "widget";
+  private static final int ROWS = 4;
+  private static final int UP = 0xFF52D077;
+  private static final int DOWN = 0xFFFF8A84;
+  private static final int FLAT = 0xFF9AA2B3;
 
   static void store(Context context, String json) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putString("rows", json).putLong("at", System.currentTimeMillis()).apply();
     AppWidgetManager manager = AppWidgetManager.getInstance(context);
-    int[] ids = manager.getAppWidgetIds(new ComponentName(context, StatsWidget.class));
-    if (ids.length > 0) draw(context, manager, ids);
+    int[] list = manager.getAppWidgetIds(new ComponentName(context, StatsWidget.class));
+    if (list.length > 0) draw(context, manager, list, false);
+    int[] small = manager.getAppWidgetIds(new ComponentName(context, StatsWidgetSmall.class));
+    if (small.length > 0) draw(context, manager, small, true);
+  }
+
+  /** Accounts as last handed over by the page, biggest first. */
+  static JSONArray rows(Context c) throws org.json.JSONException {
+    return new JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("rows", "[]"));
+  }
+
+  /** Account shown by one small widget ("" = the biggest). */
+  static void choose(Context c, int widgetId, String accountId) {
+    c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("pick_" + widgetId, accountId).apply();
+    draw(c, AppWidgetManager.getInstance(c), new int[] {widgetId}, true);
+  }
+
+  @Override
+  public void onDeleted(Context c, int[] ids) {
+    SharedPreferences.Editor edit = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+    for (int widgetId : ids) edit.remove("pick_" + widgetId);
+    edit.apply();
   }
 
   @Override
   public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-    draw(context, manager, ids);
+    draw(context, manager, ids, this instanceof StatsWidgetSmall);
   }
 
   private static int id(Context c, String type, String name) {
@@ -42,27 +69,68 @@ public class StatsWidget extends AppWidgetProvider {
     return r.getIdentifier(name, type, c.getPackageName());
   }
 
-  private static void draw(Context c, AppWidgetManager manager, int[] ids) {
-    RemoteViews views = new RemoteViews(c.getPackageName(), id(c, "layout", "widget"));
-    String json = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("rows", null);
-    long at = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at", 0);
+  private static String count(NumberFormat nf, JSONObject row) {
+    return (row.optBoolean("approx") ? "≈ " : "") + nf.format(row.optLong("followers"));
+  }
+
+  /** "+1 204", "−3", "" when unknown. */
+  private static String gain(NumberFormat nf, JSONObject row) {
+    if (row.isNull("gain")) return "";
+    long g = row.optLong("gain");
+    return (g > 0 ? "+" : "") + nf.format(g);
+  }
+
+  private static int colour(JSONObject row) {
+    long g = row.isNull("gain") ? 0 : row.optLong("gain");
+    return g > 0 ? UP : g < 0 ? DOWN : FLAT;
+  }
+
+  private static void draw(Context c, AppWidgetManager manager, int[] ids, boolean small) {
+    if (small) {
+      for (int widgetId : ids) draw(c, manager, new int[] {widgetId}, true, c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pick_" + widgetId, ""));
+    } else {
+      draw(c, manager, ids, false, "");
+    }
+  }
+
+  private static void draw(Context c, AppWidgetManager manager, int[] ids, boolean small, String pick) {
+    RemoteViews views = new RemoteViews(c.getPackageName(), id(c, "layout", small ? "widget_small" : "widget"));
+    SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    String json = prefs.getString("rows", null);
     if (json != null) {
       try {
         NumberFormat nf = NumberFormat.getIntegerInstance(Locale.FRANCE);
         JSONArray rows = new JSONArray(json);
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < rows.length() && i < 6; i++) {
-          JSONObject row = rows.getJSONObject(i);
-          if (text.length() > 0) text.append('\n');
-          text.append(row.optString("name")).append("  ").append(nf.format(row.optLong("followers")));
-          if (!row.isNull("gain")) {
-            long gain = row.optLong("gain");
-            text.append("  (").append(gain > 0 ? "+" : "").append(nf.format(gain)).append(" /7 j)");
+        String when = new SimpleDateFormat("d MMM HH:mm", Locale.FRANCE).format(new Date(prefs.getLong("at", 0)));
+        if (rows.length() == 0) {
+          // every account was removed: keep the default text
+        } else if (small) {
+          JSONObject row = rows.getJSONObject(0); // chosen account gone: the biggest
+          for (int i = 0; i < rows.length(); i++) {
+            if (!pick.isEmpty() && pick.equals(rows.getJSONObject(i).optString("id"))) row = rows.getJSONObject(i);
+          }
+          views.setTextViewText(id(c, "id", "widget_title"), row.optString("name"));
+          views.setTextViewText(id(c, "id", "widget_figure"), count(nf, row));
+          String g = gain(nf, row);
+          views.setTextViewText(id(c, "id", "widget_gain"), g.isEmpty() ? "abonnés" : g + " en 7 jours");
+          views.setTextColor(id(c, "id", "widget_gain"), colour(row));
+          views.setTextViewText(id(c, "id", "widget_time"), "Relevé " + when);
+        } else {
+          views.setTextViewText(id(c, "id", "widget_title"), "Abonnés · " + when);
+          views.setViewVisibility(id(c, "id", "widget_empty"), View.GONE);
+          for (int i = 0; i < ROWS; i++) {
+            int n = i + 1;
+            boolean shown = i < rows.length();
+            // invisible, not gone: the rows that exist keep the same height with 1 or 4 accounts
+            views.setViewVisibility(id(c, "id", "row" + n), shown ? View.VISIBLE : View.INVISIBLE);
+            if (!shown) continue;
+            JSONObject row = rows.getJSONObject(i);
+            views.setTextViewText(id(c, "id", "name" + n), row.optString("name"));
+            views.setTextViewText(id(c, "id", "count" + n), count(nf, row));
+            views.setTextViewText(id(c, "id", "gain" + n), gain(nf, row));
+            views.setTextColor(id(c, "id", "gain" + n), colour(row));
           }
         }
-        if (text.length() > 0) views.setTextViewText(id(c, "id", "widget_rows"), text);
-        views.setTextViewText(id(c, "id", "widget_title"),
-            "Stats Privées · " + new SimpleDateFormat("d MMM HH:mm", Locale.FRANCE).format(new Date(at)));
       } catch (Exception ignored) {
         // keep the default text
       }

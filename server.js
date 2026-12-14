@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openStore, MAX_NOTES, NOTE_MAX_LEN, MAX_IDEAS, IDEA_MAX_LEN } from './src/store.js';
 import { createUpdateChecker } from './src/update.js';
+import { createBackup, folderTarget } from './src/backup.js';
 import { VERSION } from './public/lib/version.js';
 import { createNet } from './src/net.js';
 import { createMedia } from './src/media.js';
@@ -153,6 +154,7 @@ export async function createApp({
   system = createSystem({ exePath: process.env.STATS_EXE || path.join(ROOT, 'StatsPrivees.exe') }),
   lanInterfaces = defaultLanInterfaces,
   onShutdown = () => {},
+  backupTarget = null, // the phone app brings its own (a folder chosen in Android)
 } = {}) {
   const store = await openStore(dataDir);
   const media = await createMedia(path.join(dataDir, 'media'), net);
@@ -169,8 +171,13 @@ export async function createApp({
     }
     return found;
   }
+  const backup = await createBackup({ dataDir, store, target: backupTarget ?? folderTarget(dataDir), log });
   let updateTimers = [];
+  let backupTimers = [];
   if (autoSchedule) {
+    const copy = () => backup.run().catch((err) => log.warn?.(err));
+    backupTimers = [setTimeout(copy, 20000), setInterval(copy, 3600000)];
+    backupTimers.forEach((t) => t.unref?.());
     tracker.schedule();
     health.start();
     const run = () => checkUpdate().catch((err) => log.warn?.(err));
@@ -433,7 +440,7 @@ export async function createApp({
       return json(res, 200, tracker.status());
     }
     // Settings that only make sense from this PC (never from the phone).
-    if (['lan', 'system', 'autostart', 'shutdown', 'import'].includes(r0) && viaLan(req)) throw new UserError('Ce réglage se change uniquement depuis l’ordinateur.', 403);
+    if (['lan', 'system', 'autostart', 'shutdown', 'import', 'backup'].includes(r0) && viaLan(req)) throw new UserError('Ce réglage se change uniquement depuis l’ordinateur.', 403);
     if (r0 === 'system' && m === 'GET') return json(res, 200, await system.info());
     if (r0 === 'version' && m === 'GET') return json(res, 200, { version: VERSION });
     // A text file the user can read and send when something goes wrong. PC or app itself only.
@@ -578,6 +585,11 @@ export async function createApp({
       if (n) await store.save();
       return json(res, 200, { marked: n });
     }
+    if (r0 === 'backup') {
+      if (m === 'PUT') await backup.update(await readJson(req));
+      else if (m === 'POST') await backup.run({ force: true });
+      if (['GET', 'PUT', 'POST'].includes(m)) return json(res, 200, await backup.status());
+    }
     if (r0 === 'export' && m === 'GET') {
       const stamp = new Date().toISOString().slice(0, 10);
       return send(res, 200, JSON.stringify(store.exportData()), {
@@ -678,6 +690,7 @@ export async function createApp({
       tracker.stop();
       health.stop();
       updateTimers.forEach(clearTimeout);
+      backupTimers.forEach(clearTimeout);
       const lanClosed = stopLan();
       return new Promise((resolve) => {
         // Write readings still waiting in memory, then stop.

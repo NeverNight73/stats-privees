@@ -16,6 +16,19 @@ const phoneSystem = {
   networks: async () => [],
 };
 
+// automatic backups go to a folder picked in Android (BackupFolder.java)
+const phoneBackup = {
+  kind: 'android',
+  folder: () => window.Native?.backupFolder?.() ?? '',
+  write: async (text) => {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const error = window.Native.backupSave(btoa(binary));
+    if (error) throw new Error(error);
+  },
+};
+
 window.__localReady = (async () => {
   const [{ createApp }, { createNet }] = await Promise.all([import('/server.js'), import('/src/net.js')]);
   const app = await createApp({
@@ -23,6 +36,7 @@ window.__localReady = (async () => {
     net: createNet({ fetchImpl: nativeFetch, timeoutMs: 25000 }),
     lanInterfaces: () => [],
     system: phoneSystem,
+    backupTarget: phoneBackup,
   });
   window.__statsApp = app;
   return createLocalApi(app.server.handler);

@@ -2,6 +2,7 @@
 const P = {
   overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   compare: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  palette: '<path d="M12 4a8 8 0 1 0 0 16c1.200 0 1.700-.8 1.700-1.600 0-1.300-1-1.400-1-2.400 0-.8.700-1.400 1.600-1.400H17a3 3 0 0 0 3-3c0-4.200-3.600-7.600-8-7.600Z"/><circle cx="8" cy="12" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="15" cy="8.500" r="1"/>',
   settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   refresh: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V8H16"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

@@ -71,6 +71,13 @@ describe('widget rows', () => {
     const rows = widgetRows([{ ...account, summary: accountSummary(account, history, []) }, { name: 'vide', summary: accountSummary(account, [], []) }]);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].followers, 245);
+    assert.equal(rows[0].approx, false);
+    assert.equal(rows[0].id, 'youtube-a');
+  });
+  it('puts the biggest account first and marks rounded counts', () => {
+    const make = (name, followers, approx) => ({ name, summary: { latest: { followers, followersApprox: approx } } });
+    const rows = widgetRows([make('petit', 10, false), make('gros', 12300, true)]);
+    assert.deepEqual(rows.map((r) => [r.name, r.approx]), [['gros', true], ['petit', false]]);
   });
   it('marks a recap built on rounded counts', () => {
     const r = dailyRecap([{ account, snaps: [snap(1, 12300), snap(-0.3, 12400, { followersApprox: true })] }], new Date(2026, 5, 20, 21).getTime(), 20);

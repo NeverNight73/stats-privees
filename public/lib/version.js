@@ -1,2 +1,2 @@
 // Version of Stats Privées, carried by every build (PC and Android). Keep equal to package.json.
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';

@@ -247,7 +247,9 @@ export function lineChart(el, o) {
     }
     hit.addEventListener('pointermove', (e) => {
       const r = svg.getBoundingClientRect();
-      show(t0 + ((e.clientX - r.left - ML) / iw) * (t1 - t0), e.clientX - r.left);
+      // the Personnaliser page can enlarge the content: screen pixels are then not chart pixels
+      const x = (e.clientX - r.left) / (r.width / svg.width.baseVal.value || 1);
+      show(t0 + ((x - ML) / iw) * (t1 - t0), x);
     });
     hit.addEventListener('pointerleave', hide);
     svg.addEventListener('blur', hide);

@@ -1110,3 +1110,102 @@
 .skin-bonbon i {
   background: linear-gradient(#ff4fa3 0 0) 40% 50% / 42% 22px no-repeat, linear-gradient(#2a1e38 0 0) 48% 72% / 42% 22px no-repeat, #fff0f6;
 }
+
+/* ---------- choices from the Personnaliser page (kept last: they win over any style) ---------- */
+.main {
+  zoom: var(--ui-zoom, 1);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.swatch {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 2px solid var(--rule-strong);
+  border-radius: 50%;
+  background: var(--sw, var(--panel-2));
+  color: var(--ink-2);
+  font: 600 11px var(--font-text);
+  cursor: pointer;
+}
+.swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink);
+}
+.hue {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 14px;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #db2424, #dbdb24, #24db24, #24dbdb, #2424db, #db24db, #db2424);
+}
+.hue::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px #0006;
+}
+.input.hex {
+  width: 110px;
+}
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+.preview-figure {
+  font-size: 40px;
+  line-height: 1;
+}
+.preview-link {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+:root[data-accent]:not([data-skin]) :is(.sidebar, .board) {
+  --accent: var(--accent-on-dark);
+  --accent-ink: var(--accent-on-dark);
+}
+:root[data-accent][data-skin="neon"] .btn.primary {
+  border-color: var(--btn-fill);
+}
+:root[data-accent][data-accent] .btn.primary {
+  color: #fff;
+}
+:root[data-compact] .main {
+  padding-top: 18px;
+}
+:root[data-compact] .main > * + * {
+  margin-top: 10px;
+}
+:root[data-compact] .main :is(.panel, .acc-card) {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+:root[data-compact] .main :is(.board-main, .board-side > div) {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+:root[data-compact] .main :is(.acc-grid, .settings-grid) {
+  gap: 10px;
+}
+/* a larger content size must not push a narrow screen sideways */
+.settings-grid > * {
+  min-width: 0;
+}
+.main .seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.input.backup-dir {
+  flex: 1 1 220px;
+}

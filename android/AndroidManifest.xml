@@ -22,11 +22,22 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-    <receiver android:name=".StatsWidget" android:exported="true" android:label="Stats Privées">
+    <receiver android:name=".StatsWidget" android:exported="true" android:label="Stats Privées : liste">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
     </receiver>
+    <receiver android:name=".StatsWidgetSmall" android:exported="true" android:label="Stats Privées : compteur">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small_info" />
+    </receiver>
+    <activity android:name=".WidgetConfig" android:exported="true" android:theme="@android:style/Theme.DeviceDefault">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

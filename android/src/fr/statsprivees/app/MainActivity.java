@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
   static final String HOME = "https://" + HOST + "/";
   static final int PICK_FILE = 42;
   static final int SAVE_FILE = 43;
+  private static final int PICK_BACKUP_FOLDER = 4711;
   static final String BG = "#0f141d";
 
   private WebView web;
@@ -276,10 +277,36 @@ public class MainActivity extends Activity {
       });
     }
 
+    /** Automatic backup (BackupFolder). */
+    @JavascriptInterface
+    public void backupChoose() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+          try {
+            startActivityForResult(i, PICK_BACKUP_FOLDER);
+          } catch (ActivityNotFoundException e) {
+            Toast.makeText(MainActivity.this, "Impossible de choisir un dossier sur ce téléphone.", Toast.LENGTH_LONG).show();
+          }
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public String backupFolder() {
+      return BackupFolder.name(MainActivity.this);
+    }
+
+    @JavascriptInterface
+    public String backupSave(String base64) {
+      return BackupFolder.save(MainActivity.this, Base64.decode(base64, Base64.DEFAULT));
+    }
+
     /** Followers shown by the home screen widget (StatsWidget). */
     @JavascriptInterface
     public void setWidget(String json) {
-      if (json != null && json.length() < 4000) StatsWidget.store(MainActivity.this, json);
+      if (json != null && json.length() < 20000) StatsWidget.store(MainActivity.this, json);
     }
 
     @JavascriptInterface
@@ -321,6 +348,17 @@ public class MainActivity extends Activity {
           Toast.makeText(this, "Fichier enregistré.", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
           Toast.makeText(this, "Enregistrement impossible.", Toast.LENGTH_LONG).show();
+        }
+      }
+      return;
+    }
+    if (request == PICK_BACKUP_FOLDER) {
+      if (result == RESULT_OK && data != null && data.getData() != null) {
+        try {
+          BackupFolder.remember(this, data.getData());
+          web.evaluateJavascript("window.__backupChosen && window.__backupChosen()", null);
+        } catch (SecurityException e) {
+          Toast.makeText(this, "Ce dossier ne peut pas être utilisé.", Toast.LENGTH_LONG).show();
         }
       }
       return;

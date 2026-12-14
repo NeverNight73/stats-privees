@@ -63,6 +63,9 @@ L’app « Stats Privées » **autonome** pour téléphone Android (7 ou plus) :
 - **Score de chaque vidéo** : vues ÷ vues d’une vidéo habituelle du compte (médiane des vidéos de plus de 48 h ; Shorts comparés aux Shorts). ×1 = habituel, ×2 = deux fois plus. Classement des 5 meilleures, colonne triable, export CSV.
 - **Ce qui marche dans les titres** : question, chiffre, majuscules, emoji, longueur, hashtags… comparés avec et sans, à partir du score (dès 8 vidéos de plus de 48 h).
 - **Comparer deux périodes** : cette semaine / la semaine dernière, ce mois / le mois dernier, 30 jours / les 30 d’avant, il y a un an. Toujours à durée égale.
+- **Page Personnaliser** : couleur d’accent, style, clair / sombre, zoom, coins, chiffres, affichage compact.
+- **Sauvegarde automatique** (Réglages › Sauvegarde) : une fois par jour ou par semaine dans un dossier choisi, avec la copie précédente. Sur PC comme sur Android (app ouverte). Un dossier synchronisé envoie les données sur internet.
+- **Widgets Android** : un compteur (compte au choix) et une liste de 4 comptes avec les gains sur 7 jours ; ils se mettent à jour quand l’app est ouverte.
 - **État des lecteurs** (Réglages) : chaque relevé sert de test, et une fois par jour l’app lit un grand compte public (@YouTube, @tiktok). Après 3 pages illisibles de suite, une alerte « les chiffres ne s’actualisent plus » part (et une autre quand ça remarche) ; un bandeau s’affiche sur la vue d’ensemble.
 
 ## Données disponibles sans API
