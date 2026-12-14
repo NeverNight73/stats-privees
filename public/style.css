@@ -1652,6 +1652,19 @@ details.panel[open] > summary {
   border-radius: 50%;
   background: var(--series-4);
 }
+.note-effect {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.add-error {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.add-error:empty {
+  display: none;
+}
 .note-body {
   display: flex;
   flex-wrap: wrap;
@@ -2400,9 +2413,31 @@ dialog .muted {
     overflow: visible;
   }
   .brand-sub,
-  .side-accounts,
+  .side-title,
+  .side-empty,
+  .side-list .dt,
   .tally-sub {
     display: none;
+  }
+  /* Followed accounts: a row of chips to swipe, under the pages. */
+  .side-accounts {
+    order: 4;
+    width: 100%;
+    min-width: 0;
+  }
+  .side-list {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .side-list li {
+    flex: 0 0 auto;
+    max-width: 60vw;
+  }
+  .side-list a {
+    grid-template-columns: 22px minmax(0, 1fr);
+    background: var(--wash);
   }
   .nav {
     order: 3;

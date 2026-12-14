@@ -11,6 +11,7 @@ import { createTracker } from './src/tracker.js';
 import { UserError } from './src/util.js';
 import { createSystem } from './src/system.js';
 import { createAuth, readCookie, COOKIE } from './src/auth.js';
+import { diagnosticText } from './src/diagnostic.js';
 import { createHealth, REFERENCE, BROKEN_AFTER } from './src/health.js';
 import os from 'node:os';
 
@@ -150,6 +151,14 @@ export async function createApp({
   const lanServers = new Map(); // ip -> http.Server
   /** Request arrived on a Wi-Fi listener (not on 127.0.0.1): password required. */
   const viaLan = (req) => !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.localAddress);
+  /** Version of package.json ("?" in the Android app, which does not carry it). */
+  const appVersion = async () => {
+    try {
+      return JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version ?? '?';
+    } catch {
+      return '?';
+    }
+  };
   const mainPort = () => server.address()?.port ?? null;
   let lanTimer = null;
   /** Opens one listener per Wi-Fi/Ethernet address; re-run every minute to follow address changes. */
@@ -401,6 +410,26 @@ export async function createApp({
     // Settings that only make sense from this PC (never from the phone).
     if (['lan', 'system', 'autostart', 'shutdown', 'import'].includes(r0) && viaLan(req)) throw new UserError('Ce réglage se change uniquement depuis l’ordinateur.', 403);
     if (r0 === 'system' && m === 'GET') return json(res, 200, await system.info());
+    if (r0 === 'version' && m === 'GET') return json(res, 200, { version: await appVersion() });
+    // A text file the user can read and send when something goes wrong. PC or app itself only.
+    if (r0 === 'diagnostic' && m === 'GET') {
+      if (viaLan(req)) throw new UserError('Le diagnostic se crée depuis l’ordinateur.', 403);
+      const log = await readFile(path.join(dataDir, 'app.log'), 'utf8').catch(() => '');
+      const text = diagnosticText({
+        version: await appVersion(),
+        platform: process.platform,
+        node: process.version,
+        accounts: store.listAccounts(),
+        watched: store.watchList().length,
+        health: store.health,
+        settings: store.settings,
+        log: String(log),
+      });
+      return send(res, 200, text, {
+        'content-type': 'text/plain; charset=utf-8',
+        'content-disposition': `attachment; filename="stats-privees-diagnostic-${new Date().toISOString().slice(0, 10)}.txt"`,
+      });
+    }
     if (r0 === 'autostart' && m === 'POST') {
       const body = await readJson(req);
       return json(res, 200, await system.setAutostart(body.enabled === true));

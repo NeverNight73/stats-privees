@@ -33,10 +33,17 @@ namespace StatsPrivees
             {
                 if (!created)
                 {
-                    // Already running: bring its window to the front (or open it).
-                    if (!silent) AppWindow.Open("/");
-                    return;
+                    bool replaced = !silent && Upgrade.OtherVersionRunning()
+                        && (Array.IndexOf(args, "--replace") >= 0 || Upgrade.Ask())
+                        && Upgrade.Replace(mutex);
+                    if (!replaced)
+                    {
+                        // Already running: bring its window to the front (or open it).
+                        if (!silent) AppWindow.Open("/");
+                        return;
+                    }
                 }
+                Upgrade.Remember();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new Tray(silent));
@@ -168,7 +175,7 @@ namespace StatsPrivees
             return Assembly.GetExecutingAssembly().GetManifestResourceInfo(ZipName) != null;
         }
 
-        static string Id()
+        public static string Id()
         {
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(IdName))
             using (StreamReader r = new StreamReader(s)) return r.ReadToEnd().Trim();
@@ -210,8 +217,140 @@ namespace StatsPrivees
         }
     }
 
+    /// <summary>
+    /// Opening a new one-file exe while an older one still runs: offer to replace it (otherwise
+    /// the new version would only show the old window and never be installed). Data is kept.
+    /// </summary>
+    static class Upgrade
+    {
+        /// <summary>Which version runs on this port: "version id" and process id.</summary>
+        static string Marker()
+        {
+            return Path.Combine(Bundle.Home(), "running-" + Tray.Port() + ".txt");
+        }
+
+        public static void Remember()
+        {
+            try
+            {
+                Directory.CreateDirectory(Bundle.Home());
+                File.WriteAllLines(Marker(), new[] { Bundle.Embedded() ? Bundle.Id() : "folder", Process.GetCurrentProcess().Id.ToString() });
+            }
+            catch { }
+        }
+
+        /// <summary>Empty = no marker (older version); null = it could not be read (touch nothing).</summary>
+        static string[] Running()
+        {
+            try { return File.Exists(Marker()) ? File.ReadAllLines(Marker()) : new string[0]; } catch { return null; }
+        }
+
+        /// <summary>Only for the one-file exe. No marker = a version older than this check.</summary>
+        public static bool OtherVersionRunning()
+        {
+            if (!Bundle.Embedded()) return false;
+            string[] r = Running();
+            return r != null && (r.Length == 0 || r[0] != Bundle.Id());
+        }
+
+        public static bool Ask()
+        {
+            return MessageBox.Show("Une autre version de Stats Privées est déjà ouverte.\n\nLa fermer et ouvrir celle-ci ? Tes données sont conservées.",
+                "Stats Privées", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        }
+
+        static List<Process> OldLaunchers()
+        {
+            List<Process> list = new List<Process>();
+            int self = Process.GetCurrentProcess().Id;
+            string[] r = Running();
+            int pid;
+            if (r.Length > 1 && int.TryParse(r[1], out pid))
+            {
+                try
+                {
+                    Process p = Process.GetProcessById(pid);
+                    if (pid != self && p.ProcessName.StartsWith("StatsPrivees", StringComparison.OrdinalIgnoreCase)) list.Add(p);
+                }
+                catch { }
+            }
+            // Versions from before the marker: only the launcher of a one-file server (node.exe
+            // unpacked under Home\app), so portable or project copies are never touched.
+            if (r.Length == 0)
+            {
+                try
+                {
+                    string unpacked = Path.Combine(Bundle.Home(), "app") + Path.DirectorySeparatorChar;
+                    using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT ParentProcessId, ExecutablePath FROM Win32_Process WHERE Name='node.exe'"))
+                    {
+                        foreach (ManagementObject o in s.Get())
+                        {
+                            string exe = o["ExecutablePath"] as string;
+                            if (exe == null || !exe.StartsWith(unpacked, StringComparison.OrdinalIgnoreCase)) continue;
+                            try
+                            {
+                                Process p = Process.GetProcessById(Convert.ToInt32(o["ParentProcessId"]));
+                                if (p.Id != self && p.ProcessName.StartsWith("StatsPrivees", StringComparison.OrdinalIgnoreCase)) list.Add(p);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            return list;
+        }
+
+        /// <summary>Stops the old tray, then its server (which saves first). True when we took over.</summary>
+        public static bool Replace(Mutex mutex)
+        {
+            foreach (Process p in OldLaunchers())
+            {
+                try { p.Kill(); p.WaitForExit(5000); } catch { }
+            }
+            try
+            {
+                if (!mutex.WaitOne(8000)) return false;
+            }
+            catch (AbandonedMutexException) { } // the old owner was stopped: the mutex is ours
+            Tray.Post("/api/shutdown");
+            for (int i = 0; i < 40 && Tray.Answers(); i++) Thread.Sleep(250);
+            if (Tray.Answers())
+            {
+                MessageBox.Show("L’ancienne version ne s’arrête pas. Redémarre l’ordinateur, puis ouvre de nouveau ce fichier.",
+                    "Stats Privées", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            Tray.MoveAutostartHere();
+            return true;
+        }
+    }
+
     class Tray : ApplicationContext
     {
+        /// <summary>After a replacement: "start with Windows" must launch this exe, not the old one.</summary>
+        public static void MoveAutostartHere()
+        {
+            if (!AutostartEnabled()) return;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                    k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --silent");
+            }
+            catch { }
+        }
+
+        public static bool Answers()
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(BaseUrl() + "/api/status");
+                req.Timeout = 1000;
+                using (req.GetResponse()) return true;
+            }
+            catch { return false; }
+        }
+
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "StatsPrivees";
 
@@ -511,7 +650,7 @@ namespace StatsPrivees
             }
         }
 
-        bool Post(string path)
+        public static bool Post(string path)
         {
             try
             {

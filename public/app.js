@@ -3,6 +3,7 @@ import * as F from './lib/format.js';
 import * as M from './lib/metrics.js';
 import { lineChart, columnChart, sparkline } from './lib/charts.js';
 import { icon } from './lib/icons.js';
+import { growthPanelsHtml, noteEffectHtml } from './lib/growth-ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -473,6 +474,7 @@ function addFormHtml() {
     </div>
     <div class="with-ico">${icon('link', 15)}<label class="sr-only" for="add-input">Lien ou pseudo du compte</label><input id="add-input" class="input" name="input" placeholder="${F.esc(P.placeholder)}" spellcheck="false" autocapitalize="off"></div>
     <button class="btn primary" type="submit" id="add-btn">${icon('plus', 15)}Suivre</button>
+    <p class="form-error add-error" id="add-error" role="alert"></p>
     <p class="add-hint" id="add-hint">Exemple : <code>${F.esc(P.example)}</code>. Le compte doit être public.</p>
     <div class="add-busy" id="add-busy" hidden></div>
   </form>`;
@@ -654,11 +656,20 @@ function bindDashboard() {
     if (v.includes('tiktok.com') && prefs.platform !== 'tiktok') setPlatform('tiktok');
     else if ((v.includes('youtube.com') || v.includes('youtu.be')) && prefs.platform !== 'youtube') setPlatform('youtube');
   });
+  // The error stays under the field until the user types again.
+  const showError = (message) => {
+    $('#add-error').textContent = message;
+    input.setAttribute('aria-invalid', String(Boolean(message)));
+    if (message) input.setAttribute('aria-describedby', 'add-error');
+    else input.removeAttribute('aria-describedby');
+  };
+  input.addEventListener('input', () => showError(''));
   $('#add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    showError('');
     const value = input.value.trim();
     if (!value) {
-      toast('Colle un lien ou un @pseudo.', 'error');
+      showError('Colle un lien ou un @pseudo.');
       input.focus();
       return;
     }
@@ -674,7 +685,7 @@ function bindDashboard() {
       if (acc.lastWarning) toast(acc.lastWarning, 'error');
       await router();
     } catch (err) {
-      toast(err.message, 'error');
+      showError(err.message);
       setBusy(btn, false);
       input.disabled = false;
       busy.hidden = true;
@@ -1083,13 +1094,13 @@ function manualDialogHtml(a) {
 const todayLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 /** Notes pinned on the curves: list (newest first) + add form. */
-function notesPanelHtml(notes) {
+function notesPanelHtml(notes, effect = () => '') {
   const list = notes.length
     ? `<ul class="notes-list">${[...notes]
         .reverse()
         .map(
           (n) =>
-            `<li><span class="note-dot" aria-hidden="true"></span><div class="note-body"><span class="note-date">${F.date(n.t)}</span><span class="note-text">${F.esc(n.text)}</span></div><button class="btn ghost icon" type="button" data-note-del="${F.esc(n.id)}" title="Supprimer la note" aria-label="Supprimer la note du ${F.date(n.t)}">${icon('trash', 15)}</button></li>`,
+            `<li><span class="note-dot" aria-hidden="true"></span><div class="note-body"><span class="note-date">${F.date(n.t)}</span><span class="note-text">${F.esc(n.text)}</span>${effect(n)}</div><button class="btn ghost icon" type="button" data-note-del="${F.esc(n.id)}" title="Supprimer la note" aria-label="Supprimer la note du ${F.date(n.t)}">${icon('trash', 15)}</button></li>`,
         )
         .join('')}</ul>`
     : '<p class="hint">Marque un jour pour expliquer un pic ou une chute : « collab avec Léa », « vidéo sponsorisée », « live ». Un repère orange apparaît alors sur les courbes.</p>';
@@ -1215,7 +1226,7 @@ async function renderAccount(id, token) {
     <h3 class="chart-sub">Gain par jour</h3>
     <div id="chart-gains"></div>
     ${snaps.length < 2 ? '<p class="hint">Les courbes se remplissent à chaque relevé automatique, tant que l’app tourne. Tu peux aussi saisir des chiffres passés avec « Ajouter un relevé ».</p>' : ''}
-    ${notesPanelHtml(notes)}
+    ${notesPanelHtml(notes, (n) => noteEffectHtml(snaps, n, { reach, reachName: reach === 'views' ? 'vues' : 'likes' }))}
   </section>
 
   ${snaps.length ? periodsHtml() : ''}
@@ -1246,6 +1257,7 @@ async function renderAccount(id, token) {
   ${rankingHtml(a, current, sc)}
   ${current.length ? titlesHtml(videos, sc) : ''}
   ${insightsHtml(a, videos)}
+  ${growthPanelsHtml(snaps, current, videos)}
   ${historyHtml(a, snaps)}
   ${manualDialogHtml(a)}`;
 
@@ -2164,6 +2176,12 @@ async function renderSettings(token) {
       </form>
     </section>
     <section class="panel">
+      <h2>À propos</h2>
+      <p class="prose">Version <strong id="app-version">…</strong></p>
+      ${lan || PHONE ? `<div class="row"><a class="btn" href="/api/diagnostic" download>${icon('download', 15)}Créer un diagnostic</a></div>
+      <p class="hint">Un fichier texte à envoyer en cas de problème. Il ne contient ni tes comptes, ni tes chiffres, ni ton nom Windows ; relis-le avant de l’envoyer.</p>` : ''}
+    </section>
+    <section class="panel">
       <h2>Confidentialité</h2>
       <div class="prose"><ul>
         <li><strong>Aucune clé API, aucun compte.</strong> L’app lit seulement les pages publiques de YouTube et TikTok, comme un navigateur.</li>
@@ -2200,6 +2218,9 @@ async function renderSettings(token) {
     }
   };
   $('#auto').addEventListener('change', (e) => putSettings({ autoRefreshHours: Number(e.target.value) }, 'Fréquence enregistrée.'));
+  api('GET', '/api/version')
+    .then((v) => ($('#app-version').textContent = v.version))
+    .catch(() => {});
   $('#tt-detail').addEventListener('change', (e) => putSettings({ tiktokDetailed: e.target.checked }, 'Réglage TikTok enregistré.'));
   let keepDays = settings.keepDays ?? 0;
   $('#keep').addEventListener('change', async (e) => {
