@@ -67,7 +67,7 @@ const DEFAULT_PREFS = {
   period: 'week',
   skin: 'classic',
 };
-const SKINS = [['classic', 'Studio'], ['neon', 'Néon'], ['verre', 'Verre'], ['epure', 'Épuré']];
+const SKINS = [['classic', 'Studio'], ['neon', 'Néon'], ['verre', 'Verre'], ['epure', 'Épuré'], ['riso', 'Riso'], ['brume', 'Brume'], ['archive', 'Archive'], ['terre', 'Terre'], ['telemetrie', 'Télémétrie'], ['bonbon', 'Bonbon']];
 const GROUPS = { mine: 'Mes comptes', rival: 'Concurrents' };
 const inGroup = (a) => prefs.group === 'all' || a.group === prefs.group;
 const prefs = (() => {
@@ -91,7 +91,7 @@ const prefs = (() => {
     theme: ['auto', 'light', 'dark'],
     group: ['all', 'mine', 'rival'],
     period: M.PERIOD_KINDS,
-    skin: ['classic', 'neon', 'verre', 'epure'],
+    skin: SKINS.map(([k]) => k),
   };
   for (const [k, list] of Object.entries(allowed)) if (!list.includes(prefs[k])) prefs[k] = DEFAULT_PREFS[k];
   if (typeof prefs.metric !== 'string') prefs.metric = 'followers';
