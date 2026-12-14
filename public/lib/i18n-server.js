@@ -3,6 +3,7 @@
 import { language } from './i18n.js';
 
 const EXACT = {
+  'La synchronisation n’est pas disponible sur cet appareil.': 'Sync is not available on this device.',
   'Content-Type application/json attendu.': 'Content-Type application/json expected.',
   'JSON invalide.': 'Invalid JSON.',
   'Objet JSON attendu.': 'JSON object expected.',
@@ -15,6 +16,7 @@ const EXACT = {
   'Adresse invalide.': 'Invalid address.',
   'Groupe inconnu.': 'Unknown group.',
   'Objectif invalide : indique un nombre d’abonnés.': 'Invalid goal: enter a number of followers.',
+  'Indique un nombre de vidéos par semaine entre 0 et 50.': 'Enter a number of videos per week between 0 and 50.',
   'Écris la note.': 'Write the note.',
   'Note introuvable.': 'Note not found.',
   'Compte supprimé.': 'Account deleted.',
@@ -158,6 +160,8 @@ const TITLES = [
   [re('Record pour (.+) : démarrage le plus rapide'), (m) => `Record for ${m[1]}: fastest launch`],
   [re('Ta journée : (≈ )?([+−±]){n} abonnés'), (m) => `Your day: ${m[1] ?? ''}${m[2]}${num(m[3])} followers`],
   [re('Vidéo prévue aujourd’hui'), () => 'Video planned for today'],
+  [re('Objectif de publication : (.+) est en retard'), (m) => `Publishing goal: ${m[1]} is behind`],
+  [re('(.+) est en direct'), (m) => `${m[1]} is live`],
   [re('Les chiffres (YouTube|TikTok) s’actualisent de nouveau'), (m) => `${m[1]} figures are updating again`],
   [re('Les chiffres (YouTube|TikTok) ne s’actualisent plus'), (m) => `${m[1]} figures are no longer updating`],
   [re('Mise à jour (\\S+) disponible'), (m) => `Update ${m[1]} available`],
@@ -170,6 +174,7 @@ const signedNumbers = (s) => s.replace(/([+−±])(\d[\d\u00a0\u202f ]*(?:,\d+)?
 const BODIES = [
   [re('{n} abonnés \\(chiffre arrondi par YouTube\\)\\.'), (m) => `${num(m[1])} followers (figure rounded by YouTube).`],
   [re('{n} abonnés\\.'), (m) => `${num(m[1])} followers.`],
+  [re('(\\d+) vidéo\\(s\\) publiée\\(s\\) cette semaine, objectif : (\\d+)\\.'), (m) => `${m[1]} video(s) published this week, goal: ${m[2]}.`],
   [re('{n} abonnés, objectif fixé le (\\S+)\\.'), (m) => `${num(m[1])} followers, goal set on ${frDate(m[2])}.`],
   [re('−{n} abonnés en 24 h \\(−{n} %\\)\\.'), (m) => `−${num(m[1])} followers in 24 h (−${num(m[2])}%).`],
   [
@@ -206,6 +211,8 @@ export function translateAlert(alert) {
   if (language() !== 'en') return { title, body };
   let translated = body;
   if (alert.type === 'recap') translated = signedNumbers(body.replace(/^([+−±][\d\u00a0\u202f ]+) vues · /, '$1 views · '));
+  // a stream's title and category are the streamer's own words: only the fallback is ours
+  else if (alert.type === 'live') translated = body === 'Le direct vient de commencer.' ? 'The stream just started.' : body;
   else if (alert.type !== 'idea') translated = apply(BODIES, body);
   return { title: apply(TITLES, title), body: translated };
 }

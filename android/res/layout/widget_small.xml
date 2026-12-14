@@ -43,6 +43,15 @@
     android:textColor="#f2f4f8"
     android:textSize="32sp"
     android:textStyle="bold" />
+  <ProgressBar
+    android:id="@+id/widget_goal"
+    style="@android:style/Widget.ProgressBar.Horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="4dp"
+    android:max="1000"
+    android:progressBackgroundTint="#3a4152"
+    android:progressTint="#ff5247"
+    android:visibility="gone" />
   <TextView
     android:id="@+id/widget_gain"
     android:layout_width="match_parent"

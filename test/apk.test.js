@@ -100,7 +100,7 @@ describe('APK download from the PC', { skip: !built && 'npm run build:apk not ru
 });
 
 describe('APK content', { skip: (!built || !toolsHere) && 'APK or Android tools missing' }, () => {
-  test('package, version, Android 7+, internet only, launcher activity', async () => {
+  test('package, version, Android 7+, internet and notifications only, launcher activity', async () => {
     const b = readBadging(APK);
     const v = JSON.parse(await readFile(path.join(ROOT, 'apk', 'version.json'), 'utf8'));
     assert.equal(b.package, PACKAGE);
@@ -109,7 +109,7 @@ describe('APK content', { skip: (!built || !toolsHere) && 'APK or Android tools 
     assert.equal(b.minSdk, 24);
     assert.equal(b.targetSdk, 34);
     assert.equal(b.label, 'Statistique Réseaux');
-    assert.deepEqual(b.permissions, ['android.permission.INTERNET']);
+    assert.deepEqual(b.permissions, ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS']);
     assert.equal(b.launchable, `${PACKAGE}.MainActivity`);
   });
 

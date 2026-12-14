@@ -14,6 +14,7 @@ import { rankingHtml as groupRankingHtml, mountRanking } from './lib/ranking.js'
 import { yearlyReview, availableYears } from './lib/yearly.js';
 import { yearlyHtml, mountYearly } from './lib/yearly-ui.js';
 import { changesPanelHtml } from './lib/changes-ui.js';
+import { drawShareImage, shareModel, weekProgress } from './lib/share-image.js';
 import { accentVars, hueColor, mix, normalizeHex, parseColor, readable } from './lib/custom.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -687,6 +688,26 @@ function accountsSectionHtml(accounts) {
   }`;
 }
 
+/** Weekly publishing goal of an account with videos (0 or nothing: no goal). */
+function postGoalHtml(a, videos) {
+  const perWeek = Number(a.postGoal?.perWeek ?? a.postGoal) || 0;
+  const w = weekProgress(videos, perWeek);
+  const progress = perWeek
+    ? `<div class="goal-row"><span class="goal-pct fig">${w.done}/${perWeek}</span><div class="goal-track" role="progressbar" aria-valuemin="0" aria-valuemax="${perWeek}" aria-valuenow="${Math.min(w.done, perWeek)}" aria-label="${tr('Vidéos publiées cette semaine')}"><i data-w="${w.pct * 100}"></i></div></div>
+    <p class="goal-meta">${w.reached ? `${icon('check', 14)} ${tr('Objectif de la semaine atteint.')}` : tn(w.left, 'Encore {n} vidéo à publier d’ici dimanche soir.', 'Encore {n} vidéos à publier d’ici dimanche soir.')}</p>`
+    : `<p class="prose">${tr('Fixe un nombre de vidéos par semaine : l’app compte celles publiées depuis lundi.')}</p>`;
+  return `<section class="panel goal${w.reached ? ' reached' : ''}" id="post-goal" aria-labelledby="post-goal-title">
+    <h2 id="post-goal-title">${tr('Publications de la semaine')}</h2>
+    ${progress}
+    <form class="goal-form" id="post-goal-form" novalidate>
+      <label class="small" for="post-goal-input">${tr('Vidéos par semaine')}</label>
+      <input id="post-goal-input" class="input post-goal-input" type="number" min="0" max="50" step="1" inputmode="numeric" value="${perWeek || ''}">
+      <button class="btn" type="submit">${tr('Enregistrer')}</button>
+      <span class="muted small">${tr('0 retire l’objectif.')}</span>
+    </form>
+  </section>`;
+}
+
 function emptyHtml() {
   return `<section class="panel empty">
     <h2>${tr('Commence par suivre un compte')}</h2>
@@ -724,7 +745,8 @@ async function renderDashboard(token) {
           .map(([k, l]) => `<button type="button" role="radio" data-group="${k}" aria-checked="${prefs.group === k}">${l} (${k === 'all' ? accounts.length : accounts.filter((a) => a.group === k).length})</button>`)
           .join('')}</div></div>`
       : '';
-    return bar + (scoped.length ? boardHtml(scoped) + groupRankingHtml(scoped) + accountsSectionHtml(scoped) : `<p class="panel muted">${tr('Aucun compte dans ce groupe : choisis le groupe d’un compte depuis sa fiche.')}</p>`);
+    const share = scoped.length ? `<div class="share-bar"><button class="btn" type="button" id="share-all">${icon('download', 15)}${tr('Image à partager')}</button></div>` : '';
+    return bar + share + (scoped.length ? boardHtml(scoped) + groupRankingHtml(scoped) + accountsSectionHtml(scoped) : `<p class="panel muted">${tr('Aucun compte dans ce groupe : choisis le groupe d’un compte depuis sa fiche.')}</p>`);
   })()}`;
   $$('[data-group]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -734,6 +756,7 @@ async function renderDashboard(token) {
     }),
   );
   bindDashboard();
+  $('#share-all')?.addEventListener('click', () => downloadShareImage(accounts.filter(inGroup)));
   applyWidths(view);
   mountRanking(view, accounts.filter(inGroup));
 }
@@ -1282,6 +1305,7 @@ async function renderAccount(id, token) {
     <div class="acc-actions">
       <button class="btn primary" type="button" id="acc-refresh">${icon('refresh', 15)}${tr('Actualiser')}</button>
       <button class="btn" type="button" id="acc-manual">${icon('pen', 15)}${tr('Ajouter un relevé')}</button>
+      <button class="btn" type="button" id="acc-share">${icon('download', 15)}${tr('Image à partager')}</button>
       <details class="menu"><summary class="btn">${icon('download', 15)}${tr('Exporter')}</summary>
         <div class="menu-list">
           <a href="/api/accounts/${encodeURIComponent(a.id)}/snapshots.csv" download>${icon('list', 15)}${tr('Historique des relevés (CSV)')}</a>
@@ -1316,6 +1340,7 @@ async function renderAccount(id, token) {
 
   ${livePanelHtml(a)}
   ${goalHtml(s)}
+  ${noVideos(a) ? '' : postGoalHtml(a, videos)}
   ${noVideos(a) ? '' : `<dl class="strip" aria-label="${tr('Vidéos récentes')}">
     <div><dt>${tr('Vues médianes par vidéo')}</dt><dd><span class="fig">${F.compact(vs.medianViews)}</span><p class="sub">${tn(vs.count, 'Sur {n} vidéo récente', 'Sur {n} vidéos récentes')}</p></dd></div>
     <div><dt>${tr('Engagement moyen')}</dt><dd><span class="fig">${F.pct(vs.avgEngagement, 2)}</span><p class="sub">${P.engagement}</p></dd></div>
@@ -1439,6 +1464,21 @@ async function renderAccount(id, token) {
   );
   if (!noVideos(a)) applyWidths($('#insights'));
   applyWidths($('#goal'));
+  applyWidths($('#post-goal'));
+  $('#acc-share').addEventListener('click', () => downloadShareImage([a], a.name));
+  $('#post-goal-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = $('#post-goal-input').value.trim();
+    const perWeek = Number(raw);
+    if (!raw || !Number.isInteger(perWeek) || perWeek < 0 || perWeek > 50) return toast(tr('Indique un nombre de vidéos entre 0 et 50.'), 'error');
+    try {
+      await api('PUT', `/api/accounts/${encodeURIComponent(a.id)}/post-goal`, { perWeek });
+      toast(perWeek ? tr('Objectif enregistré.') : tr('Objectif retiré.'));
+      router({ quiet: true });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
   applyWidths($('#ranking'));
   applyWidths($('#titles'));
   const saveGoal = async (target) => {
@@ -2030,18 +2070,43 @@ function downloadReportImage(r) {
   g.fillStyle = ink3;
   g.font = `400 14px ${TXT}`;
   g.fillText('Statistique Réseaux', 84, H - 60);
-  c.toBlob((blob) => {
+  saveCanvas(c, `${tr('bilan')}-${r.to.slice(0, 10)}.png`, tr('Image du bilan téléchargée.'));
+}
+
+/** Saves a canvas as a PNG. In the Android app the click is caught and handed to Android. */
+function saveCanvas(canvas, filename, done) {
+  canvas.toBlob((blob) => {
+    if (!blob) return toast(tr('Impossible de créer l’image.'), 'error');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${tr('bilan')}-${r.to.slice(0, 10)}.png`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
       URL.revokeObjectURL(a.href);
       a.remove();
     }, 1000);
-    toast(tr('Image du bilan téléchargée.'));
+    toast(done);
   }, 'image/png');
+}
+
+/** Followers and gains of `accounts` as a picture, in the colours of the current theme. */
+function downloadShareImage(accounts, name = '') {
+  const css = getComputedStyle(document.documentElement);
+  const tone = (v, fallback) => css.getPropertyValue(v).trim() || fallback;
+  const colors = {
+    paper: tone('--paper', '#f2f4f7'),
+    panel: tone('--panel', '#ffffff'),
+    rule: tone('--rule', '#dfe3ea'),
+    ink: tone('--ink', '#172033'),
+    ink3: tone('--ink-3', '#667085'),
+    up: tone('--up', '#0a7a2a'),
+    down: tone('--down', '#c0352f'),
+  };
+  const labels = Object.fromEntries(Object.entries(PLATFORM).map(([k, p]) => [k, p.label]));
+  const canvas = drawShareImage(document.createElement('canvas'), shareModel(accounts), { colors, labels, date: F.date(new Date().toISOString()) });
+  const slug = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40);
+  saveCanvas(canvas, `${tr('abonnes')}${slug ? `-${slug}` : ''}-${todayLocal()}.png`, tr('Image téléchargée.'));
 }
 
 // ---------- video ideas ----------
@@ -2328,6 +2393,23 @@ async function renderCustom(token) {
   });
 }
 
+/** Android app only: notifications while the app is closed. */
+function androidNotifBlock() {
+  const box = $('#android-notif');
+  if (!box || !window.Native?.askNotifications) return;
+  const state = window.Native.notificationsState(); // 'on' | 'off' | 'denied'
+  box.innerHTML = `<label class="check"><input type="checkbox" id="android-notif-on" ${state === 'on' ? 'checked' : ''}>
+      <span><strong>${tr('Notifications Android')}</strong><br><span class="muted small">${tr('Les alertes arrivent même quand l’app est fermée. Android peut les retarder, parfois de plusieurs heures, surtout pour économiser la batterie.')}</span></span></label>
+    ${state === 'denied' ? `<p class="hint">${tr('Android refuse les notifications : autorise-les dans les réglages du téléphone, à la page de Statistique Réseaux.')}</p>` : ''}`;
+  $('#android-notif-on').addEventListener('change', (e) => {
+    window.Native.setNotifications(e.target.checked);
+    if (e.target.checked && window.Native.notificationsState() !== 'on') window.Native.askNotifications();
+    androidNotifBlock();
+  });
+}
+// the Android app calls this after the answer to the permission question
+window.__notificationsChanged = () => androidNotifBlock();
+
 /** Automatic backup: not offered to a phone browsing the PC over Wi-Fi (the server refuses it). */
 async function autoBackupBlock() {
   const box = $('#auto-backup');
@@ -2352,7 +2434,8 @@ async function autoBackupBlock() {
     }
     <p class="hint">${tr('Un dossier synchronisé (OneDrive, Google Drive…) envoie une copie de tes données sur internet.')}</p>
     ${b.error ? `<p class="alert err" role="alert">${icon('alert', 16)}<span>${F.esc(ts(b.error))}</span></p>` : ''}
-    <div class="row"><button type="button" class="btn" id="backup-now">${tr('Sauvegarder maintenant')}</button><span class="small muted">${b.at ? tr('Dernière sauvegarde le {date}', { date: F.dateTime(new Date(b.at).toISOString()) }) : tr('Aucune sauvegarde pour l’instant')}</span></div>`;
+    <div class="row"><button type="button" class="btn" id="backup-now">${tr('Sauvegarder maintenant')}</button><span class="small muted">${b.at ? tr('Dernière sauvegarde le {date}', { date: F.dateTime(new Date(b.at).toISOString()) }) : tr('Aucune sauvegarde pour l’instant')}</span></div>
+    ${b.sync ? syncHtml(b) : ''}`;
   const send = async (method, path, body, done) => {
     try {
       const next = await api(method, path, body);
@@ -2370,6 +2453,19 @@ async function autoBackupBlock() {
   });
   $('#backup-now').addEventListener('click', () => send('POST', '/api/backup', {}, tr('Sauvegarde écrite.')));
   $('#backup-choose')?.addEventListener('click', () => window.Native.backupChoose());
+  $('#sync-on')?.addEventListener('change', (e) => send('PUT', '/api/backup', { sync: e.target.checked }));
+}
+
+/** Two devices sharing the backup folder: each one imports what the other wrote. */
+function syncHtml(b) {
+  const s = b.sync;
+  const last = s.lastImportAt ? tr('Dernier import le {date}', { date: F.dateTime(new Date(s.lastImportAt).toISOString()) }) : tr('Aucun import pour l’instant');
+  return `<h3 class="chart-sub">${tr('Synchronisation')}</h3>
+    <label class="check"><input type="checkbox" id="sync-on" ${s.enabled ? 'checked' : ''} ${s.enabled || b.folder ? '' : 'disabled'}>
+      <span><strong>${tr('Synchroniser avec un autre appareil')}</strong><br><span class="muted small">${tr('Choisis le même dossier sur les deux appareils, par exemple un dossier dans le cloud : chacun reprend les données de l’autre. Un compte supprimé sur un appareil est aussi supprimé sur l’autre.')}</span></span></label>
+    ${b.folder ? '' : `<p class="hint">${tr('Choisis d’abord un dossier ci-dessus.')}</p>`}
+    ${s.error ? `<p class="alert err" role="alert">${icon('alert', 16)}<span>${F.esc(ts(s.error))}</span></p>` : ''}
+    ${s.enabled || s.lastImportAt ? `<p class="hint">${last}</p>` : ''}`;
 }
 // the Android app calls this once the folder is picked
 window.__backupChosen = () => api('PUT', '/api/backup', { reset: true }).finally(autoBackupBlock);
@@ -2504,6 +2600,7 @@ async function renderSettings(token) {
       </div>
       <p class="hint">${PHONE ? tr('Sur le téléphone, le récap et les rappels apparaissent quand l’app est ouverte.') : tr('Le récap et les rappels d’idées arrivent tant que l’app tourne.')}</p>
       <div class="row">${notifButtonHtml()}</div>
+      <div id="android-notif"></div>
     </section>
     ${readersPanel}
     ${windowsPanel}
@@ -2573,6 +2670,7 @@ async function renderSettings(token) {
   };
   $('#auto').addEventListener('change', (e) => putSettings({ autoRefreshHours: Number(e.target.value) }, tr('Fréquence enregistrée.')));
   autoBackupBlock();
+  androidNotifBlock();
   api('GET', '/api/version')
     .then((v) => ($('#app-version').textContent = v.version))
     .catch(() => {});

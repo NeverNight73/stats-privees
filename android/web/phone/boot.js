@@ -20,18 +20,43 @@ const phoneSystem = {
   networks: async () => [],
 };
 
-// automatic backups go to a folder picked in Android (BackupFolder.java)
+// automatic backups and sync go to a folder picked in Android (BackupFolder.java)
+function base64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 const phoneBackup = {
   kind: 'android',
   folder: () => window.Native?.backupFolder?.() ?? '',
   write: async (text) => {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const error = window.Native.backupSave(btoa(binary));
+    const error = window.Native.backupSave(base64(text));
     if (error) throw new Error(error);
   },
+  writeFile: async (name, text) => {
+    const error = window.Native.backupWrite(name, base64(text));
+    if (error) throw new Error(error);
+  },
+  list: async () => JSON.parse(window.Native?.backupList?.() || '[]'),
+  read: async (name) => {
+    const base64 = window.Native?.backupRead?.(name);
+    if (base64 == null) return null;
+    return new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+  },
 };
+
+// every newly raised alert becomes an Android notification (Android drops it while they are off)
+async function notifyAlerts(app) {
+  if (!app.tracker.onAlerts || !window.Native?.notify) return;
+  const { translateAlert } = await import('/public/lib/i18n-server.js');
+  app.tracker.onAlerts((alerts) => {
+    for (const alert of alerts) {
+      const { title, body } = translateAlert(alert);
+      window.Native.notify(alert.key, title, body);
+    }
+  });
+}
 
 window.__localReady = (async () => {
   const [{ createApp }, { createNet }] = await Promise.all([import('/server.js'), import('/src/net.js')]);
@@ -44,6 +69,7 @@ window.__localReady = (async () => {
     autoSchedule: !hidden, // hidden: one reading, then the page is closed
   });
   window.__statsApp = app;
+  await notifyAlerts(app);
   const local = createLocalApi(app.server.handler);
   const { widgetRows } = await import('/public/lib/widget.js');
   window.__backgroundRefresh = createBackgroundRefresh({

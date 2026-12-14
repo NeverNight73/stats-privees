@@ -1,14 +1,24 @@
 // Automatic backup into a folder the user chose (for instance one that syncs to the phone).
-// Two files only: the last backup and the one before it. Nothing else is ever touched.
-import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises';
+// Two backup files only: the last one and the one before it. With sync switched on, each device also
+// writes its own stats-privees-sync-<device>.json there and merges the others'. Nothing else is touched.
+import { readFile, writeFile, rename, mkdir, stat, readdir } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { UserError } from './util.js';
+import { VERSION } from '../public/lib/version.js';
 
 export const BACKUP_NAME = 'stats-privees-auto.json';
 export const PREVIOUS_NAME = 'stats-privees-auto-precedente.json';
 export const BACKUP_MODES = ['off', 'daily', 'weekly'];
 const PERIOD = { daily: 24 * 3600000, weekly: 7 * 24 * 3600000 };
 const SLACK = 2 * 3600000; // checked hourly: do not slip to the next day
+export const SYNC_NAME = /^stats-privees-sync-[^\\/]*\.json$/;
+const MAX_SYNC_FILE = 250 * 1024 * 1024;
+
+async function digest(text) {
+  const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 const exists = (p) => stat(p).catch(() => null);
 
@@ -52,12 +62,30 @@ export function folderTarget(dataDir, { env = process.env } = {}) {
         throw err;
       }
     },
+    async list(config) {
+      return readdir(config.dir);
+    },
+    /** Text of a sync file, or null when it cannot be read now. */
+    async read(name, config) {
+      if (!SYNC_NAME.test(name)) return null;
+      const file = path.join(config.dir, name);
+      const found = await exists(file);
+      if (!found || found.size > MAX_SYNC_FILE) return null;
+      return readFile(file, 'utf8').catch(() => null);
+    },
+    async writeFile(name, text, config) {
+      const file = path.join(config.dir, name);
+      await writeFile(`${file}.tmp`, text, 'utf8');
+      await rename(`${file}.tmp`, file);
+    },
   };
 }
 
-export async function createBackup({ dataDir, store, target, log = console, now = () => Date.now() }) {
+export async function createBackup({ dataDir, store, target, log = console, now = () => Date.now(), onSynced = async () => {} }) {
   const file = path.join(dataDir, 'backup.json');
   let config = { mode: 'off', dir: '', at: null, count: 0, error: null };
+  // device: names this one's sync file; hashes: the files already merged; ownHash: what ours holds
+  const share = { sync: false, device: '', hashes: {}, ownHash: '', lastImportAt: null, added: 0, syncError: null };
   try {
     const saved = JSON.parse(await readFile(file, 'utf8'));
     if (BACKUP_MODES.includes(saved.mode)) config.mode = saved.mode;
@@ -65,10 +93,25 @@ export async function createBackup({ dataDir, store, target, log = console, now 
     if (Number.isFinite(saved.at)) config.at = saved.at;
     if (Number.isFinite(saved.count)) config.count = saved.count;
     if (typeof saved.error === 'string') config.error = saved.error;
+    share.sync = saved.sync === true;
+    if (/^[a-f0-9]{16}$/.test(saved.device)) share.device = saved.device;
+    if (saved.hashes && typeof saved.hashes === 'object') share.hashes = { ...saved.hashes };
+    if (typeof saved.ownHash === 'string') share.ownHash = saved.ownHash;
+    if (Number.isFinite(saved.lastImportAt)) share.lastImportAt = saved.lastImportAt;
+    if (Number.isFinite(saved.added)) share.added = saved.added;
+    if (typeof saved.syncError === 'string') share.syncError = saved.syncError;
   } catch {
     /* no settings yet */
   }
-  const persist = () => writeFile(file, JSON.stringify(config), 'utf8').catch((err) => log.warn?.(err));
+  // One write at a time: the backup and the sync share this file.
+  let persisting = Promise.resolve();
+  const persist = () => (persisting = persisting.then(() => writeFile(file, JSON.stringify({ ...config, ...share }), 'utf8')).catch((err) => log.warn?.(err)));
+  let syncedRevision = null;
+  /** Another folder: nothing there has been read or written yet. */
+  function forgetFolder() {
+    Object.assign(share, { hashes: {}, ownHash: '', lastImportAt: null, added: 0, syncError: null });
+    syncedRevision = null;
+  }
 
   const status = async () => ({
     kind: target.kind,
@@ -77,18 +120,31 @@ export async function createBackup({ dataDir, store, target, log = console, now 
     at: config.at,
     error: config.error,
     suggestions: target.suggestions?.() ?? [],
+    sync: { enabled: share.sync, lastImportAt: share.lastImportAt, added: share.added, error: share.syncError },
   });
 
   async function update(patch) {
+    if (patch.sync !== undefined) {
+      share.sync = patch.sync === true;
+      if (share.sync) share.device ||= randomBytes(8).toString('hex');
+      else share.syncError = null;
+      syncedRevision = null;
+    }
     if (patch.mode !== undefined) {
       if (!BACKUP_MODES.includes(patch.mode)) throw new UserError('Fréquence inconnue.');
       config.mode = patch.mode;
     }
     // another folder picked on the phone: the next copy is due now
-    if (patch.reset) config = { ...config, at: null, count: 0, error: null };
+    if (patch.reset) {
+      config = { ...config, at: null, count: 0, error: null };
+      forgetFolder();
+    }
     if (patch.dir !== undefined && target.prepare) {
       const dir = await target.prepare(patch.dir);
-      if (dir !== config.dir) config = { ...config, dir, at: null, count: 0, error: null };
+      if (dir !== config.dir) {
+        config = { ...config, dir, at: null, count: 0, error: null };
+        forgetFolder();
+      }
     }
     await persist();
   }
@@ -123,5 +179,75 @@ export async function createBackup({ dataDir, store, target, log = console, now 
     return running;
   }
 
-  return { status, update, run };
+  const UNAVAILABLE = 'La synchronisation n’est pas disponible sur cet appareil.';
+  /** Merge the other devices' files, then write ours if something changed. Theirs are never written. */
+  async function exchange() {
+    let added = 0;
+    let imported = false;
+    let copied = false;
+    const removed = { accounts: [], watch: [] };
+    try {
+      if (!(await target.folder(config))) throw new Error('Choisis d’abord un dossier.');
+      if (!target.list || !target.read) throw new Error(UNAVAILABLE);
+      share.device ||= randomBytes(8).toString('hex');
+      const own = `stats-privees-sync-${share.device}.json`;
+      const names = await target.list(config);
+      for (const name of names) {
+        if (name === own || !SYNC_NAME.test(name)) continue;
+        try {
+          const text = await target.read(name, config);
+          if (typeof text !== 'string') continue;
+          const hash = await digest(`${VERSION}\n${text}`); // read again after an update of the app
+          if (share.hashes[name] === hash) continue;
+          const data = JSON.parse(text); // half downloaded: throws, tried again next time
+          if (!data || !Array.isArray(data.accounts)) continue;
+          if (!copied && store.wouldRemove(data)) {
+            // another device deleted accounts: keep what this one had, in case it was a mistake
+            await writeFile(path.join(dataDir, 'db.avant-sync.json'), JSON.stringify(store.exportData()), 'utf8');
+            copied = true;
+          }
+          const result = store.mergeSync(data);
+          if (result.added) {
+            added += result.added;
+            removed.accounts.push(...result.removed.accounts);
+            removed.watch.push(...result.removed.watch);
+            await store.save();
+          }
+          share.hashes[name] = hash;
+          imported = true;
+        } catch (err) {
+          log.warn?.(`[sync] ${name} : ${err.message}`);
+        }
+      }
+      if (imported) Object.assign(share, { lastImportAt: now(), added });
+      if (added) await onSynced(removed);
+
+      const revision = store.revision;
+      const missing = !names.includes(own);
+      if (revision !== syncedRevision || missing) {
+        if (!target.writeFile) throw new Error(UNAVAILABLE);
+        const data = store.syncData();
+        const hash = await digest(JSON.stringify(data));
+        if (hash !== share.ownHash || missing) {
+          await target.writeFile(own, JSON.stringify({ ...data, sync: { device: share.device, at: new Date(now()).toISOString() } }), config);
+          share.ownHash = hash;
+        }
+        syncedRevision = revision;
+      }
+      share.syncError = null;
+    } catch (err) {
+      share.syncError = err.message;
+    }
+    await persist();
+    return { added, error: share.syncError };
+  }
+  let exchanging = null;
+  /** One exchange at a time; does nothing while sync is off. */
+  function sync() {
+    if (!share.sync) return Promise.resolve({ added: 0, error: null });
+    exchanging ??= exchange().finally(() => (exchanging = null));
+    return exchanging;
+  }
+
+  return { status, update, run, sync };
 }

@@ -15,13 +15,17 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * Readings while the app is closed, so the widgets stay current. The widgets ask for it about once
- * an hour; the engine reads only the accounts that are due (the delay chosen in Réglages). With the
- * app open in memory its own engine does it, otherwise a WebView without a screen does.
+ * Readings while the app is closed, so the widgets stay current and alerts can be notified. The
+ * widgets ask for it about once an hour; with notifications on, a periodic job does too (not kept
+ * across a reboot without RECEIVE_BOOT_COMPLETED: opening the app or a widget sets it again). The
+ * engine reads only the accounts that are due (the delay chosen in Réglages). With the app open in
+ * memory its own engine does it, otherwise a WebView without a screen does.
  * Everything here runs on the main thread.
  */
 public class RefreshJob extends JobService {
   private static final int ID = 1;
+  private static final int PERIODIC_ID = 2;
+  private static final long PERIOD_MS = 60 * 60 * 1000;
   private static final long LIMIT_MS = 5 * 60 * 1000;
   private static RefreshJob running;
 
@@ -43,8 +47,21 @@ public class RefreshJob extends JobService {
         .build());
   }
 
+  /** About hourly while notifications are on, so they work without a widget; cancelled otherwise. */
+  static void periodic(Context c) {
+    JobScheduler scheduler = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    if (!"on".equals(Notifier.state(c))) {
+      scheduler.cancel(PERIODIC_ID);
+    } else if (scheduler.getPendingJob(PERIODIC_ID) == null) { // scheduling again would restart the hour
+      scheduler.schedule(new JobInfo.Builder(PERIODIC_ID, new ComponentName(c, RefreshJob.class))
+          .setPeriodic(PERIOD_MS)
+          .build());
+    }
+  }
+
   @Override
   public boolean onStartJob(JobParameters job) {
+    if (running != null) return false; // both jobs share this service: one reading at a time
     params = job;
     running = this;
     main.postDelayed(giveUp, LIMIT_MS);
@@ -116,7 +133,7 @@ public class RefreshJob extends JobService {
 
   @Override
   public boolean onStopJob(JobParameters job) {
-    stop();
+    if (params != null && params.getJobId() == job.getJobId()) stop();
     return false;
   }
 }

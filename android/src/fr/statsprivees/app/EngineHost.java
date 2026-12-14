@@ -155,7 +155,10 @@ class EngineHost {
     return new File(context.getFilesDir(), p.substring(1));
   }
 
-  /** window.Native without a screen: files and widgets. MainActivity adds what needs the user. */
+  /**
+   * window.Native without a screen: files, widgets, notifications and the backup folder.
+   * MainActivity adds what needs the user.
+   */
   class Bridge {
     @JavascriptInterface
     public String fsRead(String p) {
@@ -232,6 +235,46 @@ class EngineHost {
     @JavascriptInterface
     public void setWidget(String json) {
       if (json != null && json.length() < 20000) StatsWidget.store(context, json);
+    }
+
+    @JavascriptInterface
+    public void notify(String key, String title, String body) {
+      Notifier.show(context, key, title, body);
+    }
+
+    /** "on", "off" or "denied". */
+    @JavascriptInterface
+    public String notificationsState() {
+      return Notifier.state(context);
+    }
+
+    /** Automatic backup and sync folder (BackupFolder). */
+    @JavascriptInterface
+    public String backupFolder() {
+      return BackupFolder.name(context);
+    }
+
+    @JavascriptInterface
+    public String backupSave(String base64) {
+      return BackupFolder.save(context, Base64.decode(base64, Base64.DEFAULT));
+    }
+
+    /** This device's sync file; "" or the reason it could not be written. */
+    @JavascriptInterface
+    public String backupWrite(String name, String base64) {
+      return BackupFolder.write(context, name, Base64.decode(base64, Base64.DEFAULT));
+    }
+
+    /** JSON array of the file names in the folder. */
+    @JavascriptInterface
+    public String backupList() {
+      return BackupFolder.list(context);
+    }
+
+    /** One file of the folder, in base64; null when it cannot be read. */
+    @JavascriptInterface
+    public String backupRead(String name) {
+      return BackupFolder.read(context, name);
     }
 
     /** The background reading asked by RefreshJob is over. */

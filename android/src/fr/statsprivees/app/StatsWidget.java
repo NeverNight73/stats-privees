@@ -90,6 +90,18 @@ public class StatsWidget extends AppWidgetProvider {
     return g > 0 ? UP : g < 0 ? DOWN : FLAT;
   }
 
+  /** Way from the goal's starting count to its target; hidden without a goal. */
+  private static void goalBar(RemoteViews views, int bar, JSONObject row) {
+    JSONObject goal = row.optJSONObject("goal");
+    views.setViewVisibility(bar, goal == null ? View.GONE : View.VISIBLE);
+    if (goal == null) return;
+    long start = goal.optLong("start");
+    long span = goal.optLong("target") - start;
+    long done = row.optLong("followers") - start;
+    int progress = row.optLong("followers") >= goal.optLong("target") ? 1000 : span <= 0 ? 0 : (int) Math.max(0, Math.min(1000, done * 1000 / span));
+    views.setProgressBar(bar, 1000, progress, false);
+  }
+
   private static void draw(Context c, AppWidgetManager manager, int[] ids, boolean small) {
     if (small) {
       for (int widgetId : ids) draw(c, manager, new int[] {widgetId}, true, c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pick_" + widgetId, ""));
@@ -121,6 +133,7 @@ public class StatsWidget extends AppWidgetProvider {
           views.setTextViewText(id(c, "id", "widget_gain"), g.isEmpty() ? text(c, "followers") : text(c, "gain_week", g));
           views.setTextColor(id(c, "id", "widget_gain"), colour(row));
           views.setTextViewText(id(c, "id", "widget_time"), text(c, "updated_at", when));
+          goalBar(views, id(c, "id", "widget_goal"), row);
         } else {
           views.setTextViewText(id(c, "id", "widget_title"), text(c, "list_title", when));
           views.setViewVisibility(id(c, "id", "widget_empty"), View.GONE);
@@ -135,6 +148,7 @@ public class StatsWidget extends AppWidgetProvider {
             views.setTextViewText(id(c, "id", "count" + n), count(nf, row));
             views.setTextViewText(id(c, "id", "gain" + n), gain(nf, row));
             views.setTextColor(id(c, "id", "gain" + n), colour(row));
+            goalBar(views, id(c, "id", "bar" + n), row);
           }
         }
       } catch (Exception ignored) {

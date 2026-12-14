@@ -19,6 +19,10 @@ final class BackupFolder {
   private static final String CURRENT = "stats-privees-auto.json";
   private static final String PREVIOUS = "stats-privees-auto-precedente.json";
 
+  /** Sync files of the devices (src/backup.js): the only names list, read and write accept. */
+  private static final String SYNC_NAME = "stats-privees-sync-[^/\\\\]*\\.json";
+  private static final int MAX_SYNC_BYTES = 64 * 1024 * 1024;
+
   private BackupFolder() {}
 
   /** Keep access to the picked folder across restarts. */
@@ -98,6 +102,58 @@ final class BackupFolder {
         if (old.size() > 0) write(c, tree, PREVIOUS, old.toByteArray());
       }
       write(c, tree, CURRENT, bytes);
+      return "";
+    } catch (Exception e) {
+      return "Écriture impossible dans ce dossier.";
+    }
+  }
+
+  /** Names of the sync files in the folder, as a JSON array ("[]" when the folder cannot be read). */
+  static String list(Context c) {
+    org.json.JSONArray names = new org.json.JSONArray();
+    Uri tree = tree(c);
+    if (tree == null) return names.toString();
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
+    try (Cursor q = c.getContentResolver().query(children, columns, null, null, null)) {
+      while (q != null && q.moveToNext()) {
+        String name = q.getString(0);
+        if (name != null && name.matches(SYNC_NAME)) names.put(name);
+      }
+    } catch (Exception e) {
+      return "[]";
+    }
+    return names.toString();
+  }
+
+  /** A sync file in base64, or null (not a sync file, too big, or not readable now). */
+  static String read(Context c, String name) {
+    Uri tree = tree(c);
+    if (tree == null || name == null || !name.matches(SYNC_NAME)) return null;
+    try {
+      Uri file = find(c, tree, name);
+      if (file == null) return null;
+      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+      try (InputStream in = c.getContentResolver().openInputStream(file)) {
+        byte[] chunk = new byte[65536];
+        for (int n; (n = in.read(chunk)) > 0; ) {
+          bytes.write(chunk, 0, n);
+          if (bytes.size() > MAX_SYNC_BYTES) return null;
+        }
+      }
+      return android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP);
+    } catch (Exception | OutOfMemoryError e) {
+      return null;
+    }
+  }
+
+  /** Writes this device's sync file. "" when written, otherwise the message to show. */
+  static String write(Context c, String name, byte[] bytes) {
+    Uri tree = tree(c);
+    if (tree == null) return "Choisis d’abord un dossier (l’accès à l’ancien n’est plus possible).";
+    if (name == null || !name.matches(SYNC_NAME)) return "Écriture impossible dans ce dossier.";
+    try {
+      write(c, tree, name, bytes);
       return "";
     } catch (Exception e) {
       return "Écriture impossible dans ce dossier.";

@@ -19,4 +19,5 @@
   <string name="save_failed">Enregistrement impossible.</string>
   <string name="folder_refused">Ce dossier ne peut pas être utilisé.</string>
   <string name="no_app_for_link">Aucune application pour ouvrir ce lien.</string>
+  <string name="notification_channel">Alertes</string>
 </resources>

@@ -134,20 +134,42 @@ public class MainActivity extends Activity {
       });
     }
 
+    /** Only when the person turns notifications on, never at startup. */
     @JavascriptInterface
-    public String backupFolder() {
-      return BackupFolder.name(MainActivity.this);
+    public void askNotifications() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          if (!Notifier.ask(MainActivity.this)) notificationsChanged();
+        }
+      });
     }
 
     @JavascriptInterface
-    public String backupSave(String base64) {
-      return BackupFolder.save(MainActivity.this, Base64.decode(base64, Base64.DEFAULT));
+    public void setNotifications(boolean on) {
+      Notifier.set(MainActivity.this, on);
     }
 
     @JavascriptInterface
     public int version() {
       return versionCode;
     }
+  }
+
+  private void notificationsChanged() {
+    web.evaluateJavascript("window.__notificationsChanged && window.__notificationsChanged()", null);
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+    if (request != Notifier.PERMISSION_REQUEST) return;
+    RefreshJob.periodic(this);
+    notificationsChanged();
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    RefreshJob.periodic(this); // lost on reboot, or allowed again in Android's settings
   }
 
   // ---------- file picker (import a backup), back button ----------

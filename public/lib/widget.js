@@ -12,5 +12,6 @@ export function widgetRows(accounts) {
       followers: a.summary.latest.followers,
       approx: a.summary.latest.followersApprox === true,
       gain: a.summary.deltas?.followers?.d7?.abs ?? null,
+      goal: a.goal?.target > 0 ? { target: a.goal.target, start: a.goal.start ?? 0 } : null,
     }));
 }

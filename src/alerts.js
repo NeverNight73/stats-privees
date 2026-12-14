@@ -1,4 +1,4 @@
-// Alerts: milestone crossed, video taking off, unusual follower drop. Pure functions.
+// Alerts: milestone crossed, video taking off, unusual follower drop, Twitch live, weekly goal. Pure functions.
 import { DAY, HOUR, valueAt, lastWith, median, splitVideos, dayKey, interpolateAt } from '../public/lib/metrics.js';
 import { dayGains, weekGains, bestGain } from '../public/lib/records.js';
 import { viewsAtAge } from '../public/lib/growth.js';
@@ -183,4 +183,47 @@ export function ideaReminders(ideas, now) {
   return ideas
     .filter((i) => !i.done && i.date === today)
     .map((i) => ({ key: `idea:${i.id}:${i.date}`, type: 'idea', accountId: null, title: 'Vidéo prévue aujourd’hui', body: i.text }));
+}
+
+/**
+ * A Twitch channel just went live: `prev` must be a known offline state, so that the first
+ * reading of an account (or two readings of the same stream) say nothing.
+ */
+export function liveAlert(account, prev, live) {
+  if (prev?.online !== false || !live?.online) return null;
+  return {
+    key: `live:${account.id}:${live.since}`,
+    type: 'live',
+    accountId: account.id,
+    title: `${account.name || account.handle || account.id} est en direct`,
+    body: [live.title, live.category].filter(Boolean).join(' · ') || 'Le direct vient de commencer.',
+  };
+}
+
+/**
+ * Weekly publishing goal (account.postGoal.perWeek): from Thursday 9 a.m., when fewer videos
+ * were published than the elapsed share of the week asks for. Silent when it cannot be sure:
+ * no video (Twitch), a publication date missing, or videos not read for a day.
+ */
+export function goalReminder({ account, videos, now }) {
+  const perWeek = account.postGoal?.perWeek;
+  if (!(perWeek > 0)) return null;
+  const date = new Date(now);
+  const weekday = (date.getDay() + 6) % 7; // Monday = 0
+  if (weekday < 3 || (weekday === 3 && date.getHours() < 9)) return null;
+  const read = Date.parse(account.lastVideoRefresh ?? '');
+  if (!(now - read <= DAY)) return null;
+  const { current } = splitVideos(account, videos);
+  if (!current.length || current.some((v) => !v.published)) return null;
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - weekday).getTime();
+  // archived videos count too: one published this week may have left the recent list
+  const count = videos.filter((v) => Date.parse(v.published ?? '') >= monday).length;
+  if (count >= perWeek * Math.min(1, (now - monday) / (7 * DAY))) return null;
+  return {
+    key: `goalweek:${account.id}:${dayKey(monday)}`,
+    type: 'goal',
+    accountId: account.id,
+    title: `Objectif de publication : ${account.name || account.handle || account.id} est en retard`,
+    body: `${count} vidéo(s) publiée(s) cette semaine, objectif : ${perWeek}.`,
+  };
 }

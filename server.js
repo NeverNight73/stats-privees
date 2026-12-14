@@ -167,16 +167,28 @@ export async function createApp({
     const found = await updates.check();
     if (found) {
       const added = store.addAlerts([{ key: `update:${found.version}`, type: 'update', accountId: null, title: `Mise à jour ${found.version} disponible`, body: 'Ouvre Statistique Réseaux pour la télécharger.' }]);
-      if (added.length) await store.save();
+      if (added.length) {
+        tracker.emit?.(added); // same route as the other alerts: notified
+        await store.save();
+      }
     }
     return found;
   }
-  const backup = await createBackup({ dataDir, store, target: backupTarget ?? folderTarget(dataDir), log });
+  /** Another device's file brought changes in: drop the images of what it deleted. */
+  async function onSynced({ accounts, watch }) {
+    for (const id of accounts) await media.removeByPrefix(`${id}_`);
+    for (const id of watch) await media.removeByPrefix(`watch_${id}`);
+    tracker.reschedule();
+  }
+  const backup = await createBackup({ dataDir, store, target: backupTarget ?? folderTarget(dataDir), log, onSynced });
+  const sync = () => backup.sync();
   let updateTimers = [];
   let backupTimers = [];
   if (autoSchedule) {
     const copy = () => backup.run().catch((err) => log.warn?.(err));
     backupTimers = [setTimeout(copy, 20000), setInterval(copy, 3600000)];
+    const share = () => sync().catch((err) => log.warn?.(err));
+    backupTimers.push(setTimeout(share, 3000), setInterval(share, 5 * 60000));
     backupTimers.forEach((t) => t.unref?.());
     tracker.schedule();
     health.start();
@@ -336,6 +348,14 @@ export async function createApp({
         await store.save();
         return json(res, 200, summarize(a));
       }
+      if (r2 === 'post-goal' && m === 'PUT') {
+        const a = requireAccount(r1);
+        const { perWeek } = await readJson(req);
+        if (!Number.isInteger(perWeek) || perWeek < 0 || perWeek > 50) throw new UserError('Indique un nombre de vidéos par semaine entre 0 et 50.');
+        a.postGoal = { perWeek, at: new Date().toISOString() };
+        await store.save();
+        return json(res, 200, summarize(a));
+      }
       if (r2 === 'notes' && !r3 && m === 'POST') {
         const a = requireAccount(r1);
         const body = await readJson(req);
@@ -356,9 +376,7 @@ export async function createApp({
       }
       if (r2 === 'notes' && r3 && m === 'DELETE') {
         const a = requireAccount(r1);
-        const before = a.notes?.length ?? 0;
-        a.notes = (a.notes ?? []).filter((n) => n.id !== r3);
-        if (a.notes.length === before) throw new UserError('Note introuvable.', 404);
+        if (!store.removeNote(a.id, r3)) throw new UserError('Note introuvable.', 404);
         await store.save();
         return json(res, 204);
       }
@@ -586,8 +604,14 @@ export async function createApp({
       return json(res, 200, { marked: n });
     }
     if (r0 === 'backup') {
-      if (m === 'PUT') await backup.update(await readJson(req));
-      else if (m === 'POST') await backup.run({ force: true });
+      if (m === 'PUT') {
+        const patch = await readJson(req);
+        await backup.update(patch);
+        if (patch.sync === true) await sync();
+      } else if (m === 'POST') {
+        await backup.run({ force: true });
+        await sync();
+      }
       if (['GET', 'PUT', 'POST'].includes(m)) return json(res, 200, await backup.status());
     }
     if (r0 === 'export' && m === 'GET') {
@@ -684,6 +708,8 @@ export async function createApp({
     store,
     tracker,
     health,
+    /** Exchange with the other devices through the shared folder, when switched on. */
+    sync,
     /** Call once the main server listens: re-opens Wi-Fi access if it was on. */
     startLan,
     close() {

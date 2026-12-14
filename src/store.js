@@ -61,6 +61,8 @@ function emptyDb() {
     watch: [],
     alerts: [],
     ideas: [],
+    deleted: [],
+    seen: [],
     settings: sanitizeSettings(DEFAULT_SETTINGS),
     meta: { lastAutoRun: null, alertSeq: 0 },
     health: normalizeHealth(null),
@@ -142,9 +144,258 @@ function normalizeWatch(w) {
       .sort(byTime),
     changes: normalizeChanges(w.changes),
     ...thumbState(w),
+    ...(isoOrNull(w.restoredAt) ? { restoredAt: isoOrNull(w.restoredAt) } : {}),
   };
 }
-const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea', 'update'];
+const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'recap', 'idea', 'update', 'live', 'goal'];
+
+// ---------- what two devices share (see src/backup.js) ----------
+/** A deletion is remembered this long, so that another device's copy cannot bring it back. */
+const DELETED_MS = 90 * DAY;
+const MAX_SEEN_ALERTS = 2000;
+/** Alerts about this device itself: each device raises its own. */
+const LOCAL_ALERTS = ['update', 'reader'];
+
+/** Deletion list [{id, at}]: one entry per id (the latest), old ones forgotten, never in the future. */
+function normalizeDeleted(list, now = Date.now()) {
+  const out = new Map();
+  for (const d of Array.isArray(list) ? list : []) {
+    if (typeof d?.id !== 'string' || !d.id || d.id.length > 250 || !isoOrNull(d.at)) continue;
+    const at = Math.min(Date.parse(d.at), now);
+    if (now - at <= DELETED_MS && at > (out.get(d.id) ?? -Infinity)) out.set(d.id, at);
+  }
+  return [...out].map(([id, at]) => ({ id, at: new Date(at).toISOString() }));
+}
+
+/** `{ updatedAt, restoredAt }` of an item, only those it has. */
+function stamps(x) {
+  const out = {};
+  for (const k of ['updatedAt', 'restoredAt']) if (isoOrNull(x?.[k])) out[k] = isoOrNull(x[k]);
+  return out;
+}
+
+/** When an item was last created, edited or restored: an earlier deletion does not concern it. */
+const born = (x) => Math.max(0, ...[x.addedAt, x.updatedAt, x.restoredAt].map((t) => Date.parse(t)).filter(Number.isFinite));
+const isDead = (deleted, key, item) => deleted.has(key) && born(item) <= deleted.get(key);
+/** A time of restoring that is after the deletion, even within the same millisecond. */
+const after = (deletedAt) => new Date(Math.max(Date.now(), deletedAt + 1)).toISOString();
+
+/** Every item of a database that the deletion list can name. */
+function* deletable(db) {
+  for (const a of db.accounts) {
+    yield [a.id, a];
+    for (const n of a.notes ?? []) yield [`note:${a.id}:${n.id}`, n];
+    for (const s of db.snapshots[a.id] ?? []) yield [`snap:${a.id}:${s.t}`, s];
+  }
+  for (const i of db.ideas) yield [`idea:${i.id}`, i];
+  for (const w of db.watch) yield [`watch:${w.id}`, w];
+}
+
+const bucketSize = (age) => (age < 6 * HOUR ? 0 : age < 7 * DAY ? 10 * MIN : HOUR);
+
+/**
+ * Adds the readings of `incoming` missing from `local` (same `t` = same reading). `sizeOf(age)` > 0:
+ * an automatic reading is skipped when its time slot already has one, so that points thinned here are
+ * not brought back again and again. A full history takes nothing older than its first point.
+ */
+function addPoints(local, incoming, sizeOf, max) {
+  const now = Date.now();
+  const slot = (p) => {
+    const t = Date.parse(p.t);
+    const size = p.source === 'manual' ? 0 : sizeOf(now - t);
+    return size ? `${size}:${Math.floor(t / size)}` : null;
+  };
+  const times = new Set(local.map((p) => Date.parse(p.t)));
+  const slots = new Set(local.filter((p) => p.source !== 'manual').map(slot));
+  const added = [];
+  for (const p of incoming) {
+    const key = slot(p);
+    if (times.has(Date.parse(p.t)) || (key && slots.has(key))) continue;
+    if (local.length >= max && Date.parse(p.t) < Date.parse(local[0].t)) continue;
+    times.add(Date.parse(p.t));
+    if (key) slots.add(key);
+    added.push(p);
+  }
+  if (!added.length) return 0;
+  local.push(...added);
+  local.sort(byTime);
+  if (local.length > max) local.splice(0, local.length - max);
+  return added.filter((p) => local.includes(p)).length;
+}
+
+/** Title/thumbnail changes of both sides. @returns how many are new here. */
+function addChanges(cur, incoming) {
+  if (!incoming.changes?.length) return 0;
+  const key = (c) => `${c.t}|${c.kind}`;
+  const before = new Set((cur.changes ?? []).map(key));
+  const all = new Map([...incoming.changes, ...(cur.changes ?? [])].map((c) => [key(c), c]));
+  cur.changes = normalizeChanges([...all.values()]);
+  return cur.changes.filter((c) => !before.has(key(c))).length;
+}
+
+/** Items with an id (ideas, notes): missing ones are added, a newer `updatedAt` wins. */
+function addItems(local, incoming, max) {
+  let n = 0;
+  for (const item of incoming) {
+    const at = local.findIndex((x) => x.id === item.id);
+    if (at < 0) {
+      if (local.length >= max) continue;
+      local.push(item);
+      n++;
+    } else if ((Date.parse(item.updatedAt) || 0) > (Date.parse(local[at].updatedAt) || 0)) {
+      local[at] = item;
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Merge `incoming` into `target`. It only adds (or takes a newer version of an item); the one thing that
+ * removes is the deletion list, and only when `sync` (another device's file). A backup imported by hand
+ * (`sync` false) restores what was deleted here instead. Settings are never touched.
+ * @returns {number} how many things changed; 0 = nothing to save.
+ */
+function mergeInto(target, incoming, { sync = false, removed = { accounts: [], watch: [] } } = {}) {
+  let n = 0;
+  const deleted = new Map(target.deleted.map((d) => [d.id, Date.parse(d.at)]));
+  if (!sync) {
+    for (const [key, item] of deletable(incoming)) if (isDead(deleted, key, item)) item.restoredAt = after(deleted.get(key));
+  } else {
+    for (const d of incoming.deleted) {
+      if (Date.parse(d.at) <= (deleted.get(d.id) ?? -Infinity)) continue;
+      deleted.set(d.id, Date.parse(d.at));
+      n++;
+    }
+    target.deleted = [...deleted].map(([id, at]) => ({ id, at: new Date(at).toISOString() }));
+  }
+  const alive = (key, item) => !isDead(deleted, key, item);
+
+  // An item restored or re-added on the other side keeps this one's copy, history included.
+  const theirs = new Map(deletable(incoming));
+  for (const [key, item] of deletable(target)) {
+    const other = theirs.get(key);
+    if (!other || !deleted.has(key) || born(other) <= deleted.get(key) || born(other) <= born(item)) continue;
+    item.restoredAt = new Date(born(other)).toISOString();
+    n++;
+  }
+
+  if (sync) {
+    const keep = (list, keyOf, onRemove) =>
+      list.filter((x) => {
+        if (alive(keyOf(x), x)) return true;
+        n++;
+        onRemove?.(x);
+        return false;
+      });
+    target.accounts = keep(target.accounts, (a) => a.id, (a) => {
+      removed.accounts.push(a.id);
+      delete target.snapshots[a.id];
+      delete target.videos[a.id];
+      target.alerts = target.alerts.filter((x) => x.accountId !== a.id);
+    });
+    for (const a of target.accounts) {
+      a.notes = keep(a.notes ?? [], (x) => `note:${a.id}:${x.id}`);
+      target.snapshots[a.id] = keep(target.snapshots[a.id] ?? [], (x) => `snap:${a.id}:${x.t}`);
+    }
+    target.ideas = keep(target.ideas, (i) => `idea:${i.id}`);
+    target.watch = keep(target.watch, (w) => `watch:${w.id}`, (w) => removed.watch.push(w.id));
+    // Do not bring back what this device's history limit would delete right away.
+    pruneHistory({ settings: target.settings, snapshots: incoming.snapshots, videos: incoming.videos, watch: incoming.watch });
+  }
+
+  for (const w of incoming.watch) {
+    if (!alive(`watch:${w.id}`, w)) continue;
+    const cur = target.watch.find((x) => x.id === w.id);
+    if (cur) n += addPoints(cur.history, w.history, bucketSize, MAX_WATCH_POINTS) + addChanges(cur, w);
+    else if (target.watch.length < MAX_WATCH) {
+      target.watch.push(w);
+      n++;
+    }
+  }
+
+  n += addItems(target.ideas, incoming.ideas.filter((i) => alive(`idea:${i.id}`, i)), MAX_IDEAS);
+
+  for (const acc of incoming.accounts) {
+    if (!alive(acc.id, acc)) continue;
+    const snaps = incoming.snapshots[acc.id].filter((s) => alive(`snap:${acc.id}:${s.t}`, s));
+    const notes = acc.notes.filter((x) => alive(`note:${acc.id}:${x.id}`, x));
+    const existing = target.accounts.find((a) => a.id === acc.id);
+    if (!existing) {
+      target.accounts.push({ ...acc, notes });
+      target.snapshots[acc.id] = snaps;
+      target.videos[acc.id] = incoming.videos[acc.id];
+      n++;
+      continue;
+    }
+    n += addPoints((target.snapshots[acc.id] ??= []), snaps, sync ? bucketSize : () => 0, MAX_SNAPSHOTS);
+
+    const videos = (target.videos[acc.id] ??= []);
+    const byId = new Map(videos.map((v) => [v.id, v]));
+    let pushed = false;
+    for (const v of incoming.videos[acc.id]) {
+      const cur = byId.get(v.id);
+      if (!cur) {
+        if (videos.length >= MAX_VIDEOS) continue;
+        videos.push(v);
+        pushed = true;
+        n++;
+        continue;
+      }
+      n += addChanges(cur, v) + addPoints((cur.history ??= []), v.history, () => HOUR, MAX_VIDEO_HISTORY);
+      if ((Date.parse(v.updatedAt) || 0) > (Date.parse(cur.updatedAt) || 0)) {
+        for (const k of STAT_KEYS) {
+          if (v.stats[k] === null || cur.stats[k] === v.stats[k]) continue;
+          cur.stats[k] = v.stats[k];
+          n++;
+        }
+        cur.updatedAt = v.updatedAt;
+      }
+    }
+    if (pushed) videos.sort((a, b) => (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0));
+
+    n += addItems((existing.notes ??= []), notes, MAX_NOTES);
+    existing.notes.sort(byTime);
+
+    const goal = acc.postGoal;
+    if (goal && (!existing.postGoal || (Date.parse(goal.at) || 0) > (Date.parse(existing.postGoal.at) || 0))) {
+      existing.postGoal = goal;
+      n++;
+    }
+  }
+
+  // Alerts already raised on another device: remembered so they are not raised here as new ones.
+  if (sync) n += mergeSeen(target, incoming);
+  return n;
+}
+
+/** @returns {number} how many of the other device's alert keys were added. */
+export function mergeSeen(target, incoming) {
+  const raised = new Set(target.alerts.map((a) => a.key));
+  const had = new Set(target.seen.map((e) => e.k));
+  const theirs = incoming.alerts.filter((a) => !LOCAL_ALERTS.includes(a.type)).map((a) => ({ k: a.key, at: a.at }));
+  target.seen = normalizeSeen([...target.seen, ...[...incoming.seen, ...theirs].filter((e) => !raised.has(e.k))]);
+  // only what stayed counts: a key dropped by the cap must not be "new" again at every exchange
+  return target.seen.filter((e) => !had.has(e.k)).length;
+}
+
+/**
+ * Keys of the alerts raised elsewhere, `{k, at}`, oldest first. One order and one cap for every
+ * device, so that they drop the same ones and stop exchanging them.
+ */
+function normalizeSeen(list) {
+  const byKey = new Map();
+  for (const e of Array.isArray(list) ? list : []) {
+    if (typeof e?.k !== 'string' || !e.k) continue;
+    const k = e.k.slice(0, 200);
+    const at = isoOrNull(e.at) ?? new Date(0).toISOString();
+    if (!byKey.has(k) || at < byKey.get(k)) byKey.set(k, at);
+  }
+  return [...byKey]
+    .map(([k, at]) => ({ k, at }))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.k < b.k ? -1 : a.k > b.k ? 1 : 0))
+    .slice(-MAX_SEEN_ALERTS);
+}
 
 /** Video ideas: text, planned day (YYYY-MM-DD or null), done. */
 function normalizeIdeas(list) {
@@ -156,7 +407,7 @@ function normalizeIdeas(list) {
     if (!text || typeof i.id !== 'string' || !/^[\w-]{1,40}$/.test(i.id) || seen.has(i.id)) continue;
     seen.add(i.id);
     const date = typeof i.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.date) && !Number.isNaN(Date.parse(i.date)) ? i.date : null;
-    out.push({ id: i.id, text, date, done: i.done === true });
+    out.push({ id: i.id, text, date, done: i.done === true, ...stamps(i) });
   }
   return out.slice(0, MAX_IDEAS);
 }
@@ -207,7 +458,7 @@ export function sanitizeSettings(s = {}) {
     autoRefreshHours: Math.min(h, 168),
     tiktokDetailed: s.tiktokDetailed !== false,
     checkUpdates: s.checkUpdates !== false,
-    alerts: { milestone: al.milestone !== false, viral: al.viral !== false, drop: al.drop !== false, record: al.record !== false },
+    alerts: { milestone: al.milestone !== false, viral: al.viral !== false, drop: al.drop !== false, record: al.record !== false, ...(al.live === false ? { live: false } : {}) },
     recapHour: RECAP_HOURS.includes(Number(s.recapHour)) ? Number(s.recapHour) : DEFAULT_SETTINGS.recapHour,
     keepDays: KEEP_DAYS.includes(Number(s.keepDays)) ? Number(s.keepDays) : 0,
   };
@@ -242,6 +493,7 @@ export function normalizeSnapshot(s) {
   for (const f of SNAPSHOT_FIELDS) out[f] = num(s[f]);
   out.followersApprox = Boolean(s.followersApprox);
   out.source = s.source === 'manual' ? 'manual' : 'auto';
+  if (isoOrNull(s.restoredAt)) out.restoredAt = isoOrNull(s.restoredAt);
   return out;
 }
 
@@ -285,7 +537,7 @@ function normalizeNotes(list) {
     const text = typeof n?.text === 'string' ? n.text.trim().slice(0, NOTE_MAX_LEN) : '';
     if (!t || !text || typeof n.id !== 'string' || !/^[\w-]{1,40}$/.test(n.id) || seen.has(n.id)) continue;
     seen.add(n.id);
-    out.push({ id: n.id, t, text });
+    out.push({ id: n.id, t, text, ...stamps(n) });
   }
   return out.sort(byTime).slice(-MAX_NOTES);
 }
@@ -296,6 +548,14 @@ function normalizeLive(l) {
   if (!at || typeof l.online !== 'boolean') return null;
   if (!l.online) return { online: false, at };
   return { online: true, at, since: isoOrNull(l.since), viewers: num(l.viewers), title: str(l.title, 300), category: str(l.category, 300) };
+}
+
+/** Publishing goal: videos per week (0 = none). `at` lets the newest one win between two devices. */
+export function normalizePostGoal(g) {
+  const n = g?.perWeek;
+  if (!Number.isInteger(n) || n < 0 || n > 50) return null;
+  const at = isoOrNull(g.at);
+  return at ? { perWeek: n, at } : { perWeek: n };
 }
 
 /** Keep only known fields with the right types (protects the UI from odd/old backup files). */
@@ -340,6 +600,8 @@ function normalizeAccount(a) {
           }
         : null,
     notes: normalizeNotes(a.notes),
+    postGoal: normalizePostGoal(a.postGoal),
+    ...(isoOrNull(a.restoredAt) ? { restoredAt: isoOrNull(a.restoredAt) } : {}),
     ...(a.platform === 'twitch' ? { live: normalizeLive(a.live), avatarAt: isoOrNull(a.avatarAt) } : {}),
   };
 }
@@ -363,6 +625,8 @@ export function normalizeDb(raw) {
   db.settings = sanitizeSettings({ ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) });
   db.alerts = (Array.isArray(raw.alerts) ? raw.alerts : []).map(normalizeAlert).filter(Boolean).slice(-MAX_ALERTS);
   db.ideas = normalizeIdeas(raw.ideas);
+  db.deleted = normalizeDeleted(raw.deleted);
+  db.seen = normalizeSeen(raw.seen);
   const watchIds = new Set();
   db.watch = (Array.isArray(raw.watch) ? raw.watch : [])
     .map(normalizeWatch)
@@ -430,6 +694,7 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
     clearTimeout(laterTimer);
     laterTimer = null;
     pruneHistory(db); // every write goes through here
+    db.deleted = normalizeDeleted(db.deleted);
     const data = JSON.stringify(db);
     const p = chain.then(() => writeAtomic(file, data));
     chain = p.catch(() => {});
@@ -452,31 +717,9 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
     return laterTimer ? persist() : chain;
   }
 
-  function mergeInto(target, incoming) {
-    for (const w of incoming.watch) if (!target.watch.some((x) => x.id === w.id) && target.watch.length < MAX_WATCH) target.watch.push(w);
-    for (const i of incoming.ideas) if (!target.ideas.some((x) => x.id === i.id) && target.ideas.length < MAX_IDEAS) target.ideas.push(i);
-    for (const acc of incoming.accounts) {
-      const existing = target.accounts.find((a) => a.id === acc.id);
-      if (!existing) {
-        target.accounts.push(acc);
-        target.snapshots[acc.id] = incoming.snapshots[acc.id];
-        target.videos[acc.id] = incoming.videos[acc.id];
-        continue;
-      }
-      const times = new Set(target.snapshots[acc.id].map((s) => s.t));
-      for (const s of incoming.snapshots[acc.id]) if (!times.has(s.t)) target.snapshots[acc.id].push(s);
-      target.snapshots[acc.id].sort(byTime);
-      const byId = new Map(target.videos[acc.id].map((v) => [v.id, v]));
-      for (const v of incoming.videos[acc.id]) {
-        const cur = byId.get(v.id);
-        if (!cur) target.videos[acc.id].push(v);
-        else if (v.changes.length) {
-          const all = new Map([...v.changes, ...(cur.changes ?? [])].map((c) => [`${c.t}|${c.kind}`, c]));
-          cur.changes = normalizeChanges([...all.values()]);
-        }
-      }
-      existing.notes = normalizeNotes([...(existing.notes ?? []), ...acc.notes]);
-    }
+  /** Note a deletion made here, so that it is not undone by another device's copy. */
+  function forget(id) {
+    db.deleted = normalizeDeleted([...db.deleted, { id, at: new Date().toISOString() }]);
   }
 
   return {
@@ -506,12 +749,16 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
       delete db.snapshots[id];
       delete db.videos[id];
       db.alerts = db.alerts.filter((a) => a.accountId !== id);
+      if (db.accounts.length !== before) forget(id);
       return db.accounts.length !== before;
     },
     snapshots: (id) => db.snapshots[id] ?? [],
     addSnapshot(id, snap) {
       const s = normalizeSnapshot(snap);
       if (!s) throw new Error('Snapshot invalide');
+      // typed again after having been deleted
+      const gone = db.deleted.find((d) => d.id === `snap:${id}:${s.t}`);
+      if (gone) s.restoredAt = after(Date.parse(gone.at));
       let list = (db.snapshots[id] ??= []);
       const prev = list[list.length - 1];
       const gap = prev ? Date.parse(s.t) - Date.parse(prev.t) : Infinity;
@@ -528,7 +775,8 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
       const ms = Date.parse(t);
       const idx = list.findIndex((s) => Date.parse(s.t) === ms);
       if (idx === -1) return false;
-      list.splice(idx, 1);
+      const [gone] = list.splice(idx, 1);
+      forget(`snap:${id}:${gone.t}`);
       return true;
     },
     videos: (id) => db.videos[id] ?? [],
@@ -579,7 +827,7 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
     },
     /** Store new alerts, skipping any key already raised. @returns the alerts actually added. */
     addAlerts(list, at = new Date().toISOString()) {
-      const known = new Set(db.alerts.map((a) => a.key));
+      const known = new Set([...db.alerts.map((a) => a.key), ...db.seen.map((e) => e.k)]);
       const added = [];
       for (const a of list) {
         if (!a?.key || known.has(a.key)) continue;
@@ -595,21 +843,29 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
     },
     ideas: () => db.ideas,
     addIdea(idea) {
-      const [n] = normalizeIdeas([idea]);
+      const [n] = normalizeIdeas([{ ...idea, updatedAt: new Date().toISOString() }]);
       if (n) db.ideas.push(n);
       return n ?? null;
     },
     updateIdea(id, patch) {
       const at = db.ideas.findIndex((i) => i.id === id);
       if (at < 0) return null;
-      const [n] = normalizeIdeas([{ ...db.ideas[at], ...patch, id }]);
+      const [n] = normalizeIdeas([{ ...db.ideas[at], ...patch, id, updatedAt: new Date().toISOString() }]);
       if (n) db.ideas[at] = n;
       return n ?? null;
     },
     removeIdea(id) {
       const before = db.ideas.length;
       db.ideas = db.ideas.filter((i) => i.id !== id);
+      if (db.ideas.length !== before) forget(`idea:${id}`);
       return db.ideas.length !== before;
+    },
+    removeNote(accountId, noteId) {
+      const a = db.accounts.find((x) => x.id === accountId);
+      if (!a?.notes?.some((n) => n.id === noteId)) return false;
+      a.notes = a.notes.filter((n) => n.id !== noteId);
+      forget(`note:${accountId}:${noteId}`);
+      return true;
     },
     watchList: () => db.watch,
     getWatch: (id) => db.watch.find((w) => w.id === id) ?? null,
@@ -623,6 +879,7 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
     removeWatch(id) {
       const before = db.watch.length;
       db.watch = db.watch.filter((w) => w.id !== id);
+      if (db.watch.length !== before) forget(`watch:${id}`);
       return db.watch.length !== before;
     },
     /** Title and thumbnail of a followed video; call before addWatchPoint. */
@@ -661,10 +918,31 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
         const health = db.health; // the state of the readers on this PC, not the backup's
         // Deleting history needs the user's confirmation: a backup cannot switch it on.
         incoming.settings.keepDays = db.settings.keepDays;
+        // Deletions stay known; what the chosen backup holds is restored despite them.
+        incoming.deleted = normalizeDeleted([...db.deleted, ...incoming.deleted]);
+        const gone = new Map(incoming.deleted.map((d) => [d.id, Date.parse(d.at)]));
+        for (const [key, item] of deletable(incoming)) if (isDead(gone, key, item)) item.restoredAt = after(gone.get(key));
         db = incoming;
         db.health = health;
       } else mergeInto(db, incoming);
       return { accounts: incoming.accounts.length };
+    },
+    /** What this device shares: everything but its settings, reader health and timers. */
+    syncData() {
+      const { version, accounts, snapshots, videos, watch, alerts, ideas, deleted, seen } = db;
+      return structuredClone({ version, accounts, snapshots, videos, watch, alerts, ideas, deleted, seen });
+    },
+    /** Would merging this file delete accounts here? Asked first, to keep a copy. */
+    wouldRemove(raw) {
+      const gone = new Map(normalizeDeleted(raw?.deleted).map((d) => [d.id, Date.parse(d.at)]));
+      const back = new Map(normalizeDb(raw).accounts.map((a) => [a.id, born(a)]));
+      return db.accounts.some((a) => isDead(gone, a.id, a) && !((back.get(a.id) ?? 0) > gone.get(a.id)));
+    },
+    /** Merge another device's file. @returns how many things changed, and what was deleted. */
+    mergeSync(raw) {
+      const removed = { accounts: [], watch: [] };
+      const added = mergeInto(db, normalizeDb(raw), { sync: true, removed });
+      return { added, removed };
     },
     save,
     saveLater,

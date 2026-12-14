@@ -74,6 +74,9 @@ L’app « Statistique Réseaux » **autonome** pour téléphone Android (7 ou p
 - **Recherche rapide** : Ctrl+K ou le bouton loupe.
 - **Mode écran** : grands compteurs en plein écran, pour un deuxième moniteur.
 - **Anglais** : langue choisie dans Personnaliser. Les exports CSV et l’icône Windows restent en français.
+- **Synchro PC et téléphone** (Réglages › Sauvegarde, à activer sur les deux) : le même dossier partagé sur les deux appareils. Un compte supprimé sur l’un l’est aussi sur l’autre ; les images ne voyagent pas.
+- **Notifications Android** (Réglages) : records, paliers, direct Twitch. Android peut les retarder ; après un redémarrage, rouvre l’app ou garde un widget.
+- **Image à partager** et **objectif de vidéos par semaine**, sur la fiche du compte.
 
 ## Données disponibles sans API
 

@@ -2034,6 +2034,15 @@ details.panel[open] > summary {
   vertical-align: -2px;
 }
 
+.goal-form .input.post-goal-input {
+  width: 90px;
+}
+.share-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
 /* sign-in (phone) */
 .login {
   display: grid;

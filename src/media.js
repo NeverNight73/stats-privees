@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promi
 import path from 'node:path';
 
 const NAME_RE = /^[\w-]{1,140}\.img$/;
+const DAY = 86400000;
 /** Thumbnails/avatars above this are refused: a table of 10 would weigh tens of MB. */
 export const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 
@@ -98,5 +99,28 @@ export async function createMedia(dir, net) {
     await Promise.all(files.filter((f) => f.startsWith(safe)).map((f) => unlink(path.join(dir, f)).catch(() => {})));
   }
 
-  return { cache, download, save, read, has, removeByPrefix, fileFor };
+  /**
+   * Delete video thumbnails nothing refers to any more. Avatars and unknown files are left alone,
+   * as is anything younger than `minAgeMs` or of unknown age.
+   * @param {object} p
+   * @param {Set<string>} p.keep  referenced file names
+   * @param {string[]} [p.keepPrefixes]  keys whose files are all kept (followed videos)
+   * @param {() => boolean} [p.abort]  asked before each deletion
+   * @returns {Promise<number>} files deleted
+   */
+  async function removeOrphans({ keep, keepPrefixes = [], minAgeMs = DAY, abort = () => false }) {
+    const bases = keepPrefixes.map((p) => fileFor(p).replace(/\.img$/, ''));
+    let removed = 0;
+    for (const f of await readdir(dir).catch(() => [])) {
+      if (!NAME_RE.test(f) || !(f.includes('_v_') || f.startsWith('watch_')) || keep.has(f)) continue;
+      if (bases.some((b) => f === `${b}.img` || f.startsWith(`${b}_`))) continue;
+      const info = await fileInfo(path.join(dir, f));
+      if (!info || !(info.age > minAgeMs) || !(Date.now() - info.age > 0)) continue;
+      if (abort()) break;
+      await unlink(path.join(dir, f)).then(() => removed++, () => {});
+    }
+    return removed;
+  }
+
+  return { cache, download, save, read, has, removeByPrefix, removeOrphans, fileFor };
 }

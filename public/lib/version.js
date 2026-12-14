@@ -1,2 +1,2 @@
 // Version of Statistique Réseaux, carried by every build (PC and Android). Keep equal to package.json.
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';

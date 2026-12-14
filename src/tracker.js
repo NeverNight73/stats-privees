@@ -3,7 +3,7 @@ import { fetchYouTube, parseYouTubeInput } from './youtube.js';
 import { fetchTikTok, parseTikTokInput } from './tiktok.js';
 import { fetchTwitch, parseTwitchInput } from './twitch.js';
 import { UserError, sleep } from './util.js';
-import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders } from './alerts.js';
+import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders, liveAlert, goalReminder } from './alerts.js';
 import { parseVideoInput, fetchVideo } from './watch.js';
 import { lastWith } from '../public/lib/metrics.js';
 import { imageHash } from './media.js';
@@ -14,6 +14,11 @@ const HOUR = 3600000;
 const MAX_TIMER_MS = 15 * MIN;
 /** Twitch is read through a rate-limited third party: never more often than this automatically. */
 export const TWITCH_MIN_MS = 5 * MIN;
+/**
+ * decapi.me allows 100 requests per window and a reading takes up to 6: "refresh all" reads at
+ * most this many Twitch accounts within TWITCH_MIN_MS, the least recently read first.
+ */
+export const TWITCH_PER_PASS = 15;
 /** Thumbnails are compared once a day, on videos published less than 30 days ago. */
 const THUMB_CHECK_MS = DAY;
 const THUMB_WATCHED_MS = 30 * DAY;
@@ -69,17 +74,54 @@ async function mapLimit(items, limit, fn) {
 }
 
 export function createTracker({ store, net, media, log = console, betweenAccountsMs = 2500, tiktokDelayMs = 700, onAlerts = () => {}, health = null }) {
+  const listeners = new Set([onAlerts]);
+  /** Newly raised alerts go to every listener; a failing one never breaks a reading. */
+  const emit = (raised) => {
+    if (!raised.length) return;
+    for (const fn of listeners) {
+      try {
+        fn(raised);
+      } catch (e) {
+        log.error?.('[alerts]', e);
+      }
+    }
+  };
+  /** Last known live state per account: a failed live check does not forget "offline". */
+  const lastLive = new Map();
+  /** When refreshAll read Twitch accounts, to keep within the request window. */
+  let twitchReads = [];
+  /** @returns {number} 0 when a Twitch account may be read now, else when the next one may. */
+  function twitchFreeAt(now = Date.now()) {
+    twitchReads = twitchReads.filter((t) => now - t < TWITCH_MIN_MS);
+    return twitchReads.length < TWITCH_PER_PASS ? 0 : twitchReads[0] + TWITCH_MIN_MS;
+  }
+  /** `list` without the Twitch accounts that have to wait for a later pass. */
+  function withTwitchCap(list) {
+    twitchFreeAt();
+    const lastTry = (a) => Math.max(Date.parse(a.lastRefresh ?? '') || 0, Date.parse(a.lastError?.at ?? '') || 0);
+    const allowed = new Set(
+      list
+        .filter((a) => a.platform === 'twitch')
+        .sort((a, b) => lastTry(a) - lastTry(b))
+        .slice(0, Math.max(0, TWITCH_PER_PASS - twitchReads.length)),
+    );
+    return list.filter((a) => a.platform !== 'twitch' || allowed.has(a));
+  }
+  const dueNow = (a, hours, now = Date.now()) => isDue(a, hours, now) && !(a.platform === 'twitch' && twitchFreeAt(now));
+
   /** Tell the reader monitor how a reading went (src/health.js). */
   const report = (platform, err = null) => {
     try {
       const raised = health?.record(platform, err) ?? [];
-      if (raised.length) onAlerts(raised);
+      emit(raised);
     } catch (e) {
       log.error?.('[readers]', e);
     }
   };
   const inflight = new Map();
   let running = null;
+  /** Counts readings started: the thumbnail sweep stops as soon as one begins. */
+  let readings = 0;
   let timer = null;
   let nextRunAt = null;
 
@@ -158,7 +200,12 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     account.meta = r.meta;
     account.lastRefresh = t;
     account.lastError = null;
-    if (account.platform === 'twitch') account.live = r.live;
+    let wentLive = null;
+    if (account.platform === 'twitch') {
+      if (store.settings.alerts.live !== false) wentLive = liveAlert(account, account.live ?? lastLive.get(account.id), r.live);
+      if (r.live) lastLive.set(account.id, r.live);
+      account.live = r.live;
+    }
     if (avatar) account.avatar = avatar;
     if (!light) {
       account.lastVideoRefresh = t;
@@ -177,6 +224,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       }),
       t,
     );
+    if (wentLive) raised.push(...store.addAlerts([wentLive], t));
     // Followers goal reached: remember when, and say it once.
     const g = account.goal;
     const followers = r.stats.followers;
@@ -197,7 +245,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
         ),
       );
     }
-    if (raised.length) onAlerts(raised);
+    emit(raised);
     // Light readings can come every 30 s: write them to disk in batches.
     if (light) store.saveLater();
     else await store.save();
@@ -205,6 +253,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   }
 
   async function addAccount(platform, input) {
+    readings++;
     const parse = { youtube: parseYouTubeInput, tiktok: parseTikTokInput, twitch: parseTwitchInput }[platform];
     if (!parse) throw new UserError('Choisis YouTube ou TikTok.');
     const ref = parse(input);
@@ -274,13 +323,14 @@ export function createTracker({ store, net, media, log = console, betweenAccount
         ],
         t,
       );
-      if (raised.length) onAlerts(raised);
+      emit(raised);
     }
     await store.save();
     return true;
   }
 
   async function addVideo(input) {
+    readings++;
     const ref = parseVideoInput(input);
     if (!store.canWatchMore()) throw new UserError('50 vidéos suivies au maximum : arrête d’en suivre une avant d’en ajouter.', 400);
     const r = await fetchVideo(ref, net);
@@ -301,6 +351,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   function refreshVideo(id) {
     const key = `video:${id}`;
     if (inflight.has(key)) return inflight.get(key);
+    readings++;
     const job = (async () => {
       const w = store.getWatch(id);
       if (!w) throw new UserError('Vidéo inconnue.', 404);
@@ -329,6 +380,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   /** @param {{ full?: boolean }} [opts] full = also re-read the recent videos now (manual refresh). */
   function refreshAccount(id, { full = false } = {}) {
     if (inflight.has(id)) return inflight.get(id);
+    readings++;
     const job = (async () => {
       const account = store.getAccount(id);
       if (!account) throw new UserError('Compte inconnu.', 404);
@@ -371,13 +423,11 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     if (running) return running;
     running = (async () => {
       const hours = store.settings.autoRefreshHours;
-      const ids = store
-        .listAccounts()
-        .filter((a) => !onlyDue || !hours || isDue(a, hours))
-        .map((a) => a.id);
+      const ids = withTwitchCap(store.listAccounts().filter((a) => !onlyDue || !hours || isDue(a, hours))).map((a) => a.id);
       const result = { ok: 0, failed: 0, errors: [] };
       for (let i = 0; i < ids.length; i++) {
         if (i > 0) await sleep(betweenAccountsMs);
+        if (store.getAccount(ids[i])?.platform === 'twitch') twitchReads.push(Date.now());
         try {
           if (await refreshAccount(ids[i], { full })) result.ok++;
         } catch (err) {
@@ -409,15 +459,45 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     return running;
   }
 
-  /** Time-based alerts: the evening recap and the ideas planned for today. */
+  let sweptAt = 0;
+  /** Once a day, delete the thumbnails nothing refers to any more. Never during a reading. */
+  async function sweepThumbs(now) {
+    if (!media?.removeOrphans || now - sweptAt < DAY || running || inflight.size) return;
+    const accounts = store.listAccounts();
+    const watched = store.watchList();
+    // An empty list may mean a lost database that a backup will restore: keep everything.
+    if (!accounts.length && !watched.length) return;
+    sweptAt = now;
+    const keep = new Set();
+    const use = (item) => {
+      keep.add(item.thumb);
+      for (const c of item.changes ?? []) if (c.kind === 'thumb') keep.add(c.from).add(c.to);
+    };
+    for (const a of accounts) {
+      keep.add(a.avatar);
+      store.videos(a.id).forEach(use);
+    }
+    watched.forEach(use);
+    const started = readings;
+    const revision = store.revision;
+    await media.removeOrphans({
+      keep,
+      keepPrefixes: watched.map((w) => `watch_${w.id}`),
+      abort: () => readings !== started || store.revision !== revision,
+    });
+  }
+
+  /** Time-based alerts: the evening recap, ideas planned for today, late publishing goals. */
   async function checkDaily(now = Date.now()) {
     const items = store.listAccounts().map((account) => ({ account, snaps: store.snapshots(account.id) }));
-    const due = [dailyRecap(items, now, store.settings.recapHour), ...ideaReminders(store.ideas(), now)].filter(Boolean);
+    const goals = items.map(({ account }) => goalReminder({ account, videos: store.videos(account.id), now }));
+    const due = [dailyRecap(items, now, store.settings.recapHour), ...ideaReminders(store.ideas(), now), ...goals].filter(Boolean);
     const raised = store.addAlerts(due, new Date(now).toISOString());
     if (raised.length) {
-      onAlerts(raised);
+      emit(raised);
       await store.save();
     }
+    await sweepThumbs(now).catch((err) => log.error?.('[media]', err));
     return raised;
   }
 
@@ -434,7 +514,13 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     nextRunAt = null;
     const hoursNow = store.settings.autoRefreshHours;
     const watch = store.watchList();
-    const nextAcc = nextDueAt(store.listAccounts(), hoursNow);
+    // Twitch accounts waiting for the request window must not wake the timer every 15 s.
+    const free = twitchFreeAt();
+    const accounts = store.listAccounts();
+    const nextAcc =
+      hoursNow && accounts.length
+        ? Math.min(...accounts.map((a) => Math.max(accountDueAt(a, hoursNow), a.platform === 'twitch' ? free : 0)))
+        : null;
     const nextVid = hoursNow && watch.length ? Math.min(...watch.map((w) => watchDueAt(w))) : null;
     const candidates = [nextAcc, nextVid].filter((x) => x !== null);
     if (!candidates.length) return;
@@ -448,7 +534,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       const now = Date.now();
       const due =
         hours &&
-        (store.listAccounts().some((a) => isDue(a, hours)) || store.watchList().some((w) => watchDueAt(w, now) <= now + 60000));
+        (store.listAccounts().some((a) => dueNow(a, hours)) || store.watchList().some((w) => watchDueAt(w, now) <= now + 60000));
       if (due) {
         try {
           await refreshAll({ onlyDue: true });
@@ -465,6 +551,13 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   }
 
   return {
+    /** `fn` gets the array of newly raised alerts after each raise. @returns unsubscribe. */
+    onAlerts(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    /** Alerts raised outside the tracker (update notice): same listeners. */
+    emit,
     addAccount: (platform, input) => addAccount(platform, input).finally(reschedule),
     refreshAccount: (id, opts) => refreshAccount(id, opts).finally(reschedule),
     refreshAll: (opts) => refreshAll(opts).finally(reschedule),
