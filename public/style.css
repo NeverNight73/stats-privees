@@ -1080,6 +1080,8 @@ p {
 
 /* ---------- tables ---------- */
 .table-wrap {
+  /* keeps .sr-only header text inside the scroller: outside, it widened the phone page */
+  position: relative;
   overflow-x: auto;
   margin: 0 -22px;
   padding: 0 22px;
