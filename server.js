@@ -188,7 +188,7 @@ export async function createApp({
     const copy = () => backup.run().catch((err) => log.warn?.(err));
     backupTimers = [setTimeout(copy, 20000), setInterval(copy, 3600000)];
     const share = () => sync().catch((err) => log.warn?.(err));
-    backupTimers.push(setTimeout(share, 3000), setInterval(share, 5 * 60000));
+    backupTimers.push(setTimeout(share, 3000), setInterval(share, 30000));
     backupTimers.forEach((t) => t.unref?.());
     tracker.schedule();
     health.start();

@@ -186,6 +186,7 @@ export async function createBackup({ dataDir, store, target, log = console, now 
     let imported = false;
     let copied = false;
     const removed = { accounts: [], watch: [] };
+    const before = JSON.stringify(share); // exchanges are frequent: write the settings file only when something changed
     try {
       if (!(await target.folder(config))) throw new Error('Choisis d’abord un dossier.');
       if (!target.list || !target.read) throw new Error(UNAVAILABLE);
@@ -238,7 +239,7 @@ export async function createBackup({ dataDir, store, target, log = console, now 
     } catch (err) {
       share.syncError = err.message;
     }
-    await persist();
+    if (JSON.stringify(share) !== before) await persist();
     return { added, error: share.syncError };
   }
   let exchanging = null;
