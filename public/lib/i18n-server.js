@@ -4,6 +4,7 @@ import { language } from './i18n.js';
 
 const EXACT = {
   'La synchronisation n’est pas disponible sur cet appareil.': 'Sync is not available on this device.',
+  'Un fichier de synchronisation de l’autre appareil est illisible (trop gros ?).': 'A sync file from the other device cannot be read (too big?).',
   'Content-Type application/json attendu.': 'Content-Type application/json expected.',
   'JSON invalide.': 'Invalid JSON.',
   'Objet JSON attendu.': 'JSON object expected.',

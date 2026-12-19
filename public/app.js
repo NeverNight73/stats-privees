@@ -140,8 +140,11 @@ function savePrefs() {
 
 /** Sort/filter/archive state of each account's video table, kept while the page is open. */
 const videoStates = new Map();
+// A table of 300 videos freezes a phone: show a first page, the rest on demand.
+const VIDEO_ROWS = 30;
+const VIDEO_ROWS_MORE = 50;
 function videoState(id) {
-  if (!videoStates.has(id)) videoStates.set(id, { filter: 'all', archive: false, sort: { key: 'published', dir: 'desc' } });
+  if (!videoStates.has(id)) videoStates.set(id, { filter: 'all', archive: false, rows: VIDEO_ROWS, sort: { key: 'published', dir: 'desc' } });
   return videoStates.get(id);
 }
 
@@ -453,9 +456,22 @@ async function announceAlerts(st) {
   }
 }
 
+// A redraw rebuilds the whole page: on a phone that stalls a finger that is still scrolling.
+let lastTouch = 0;
+let quietTimer = null;
+for (const type of ['touchstart', 'pointerdown', 'wheel', 'scroll', 'keydown']) {
+  window.addEventListener(type, () => (lastTouch = Date.now()), { passive: true, capture: true });
+}
+
 /** Redraw the current page in place, unless the person is in the middle of something. */
 function quietRefresh() {
   if (document.visibilityState !== 'visible') return;
+  if (PHONE && Date.now() - lastTouch < 4000) {
+    // still touching the screen: try again once it has been quiet for a moment
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(quietRefresh, 4000);
+    return;
+  }
   const busy =
     $('dialog[open]') ||
     $('.menu[open]') ||
@@ -921,13 +937,15 @@ function videoColumns(platform, scores = new Map()) {
   return cols;
 }
 
-function videosTableHtml(a, videos, sort, watched = new Set(), scores = new Map()) {
+function videosTableHtml(a, videos, sort, watched = new Set(), scores = new Map(), limit = Infinity) {
   const cols = videoColumns(a.platform, scores);
   const col = cols.find((c) => c.key === sort.key) ?? cols[0];
-  const sorted = [...videos].sort((x, y) => {
+  const sortedAll = [...videos].sort((x, y) => {
     const d = numOr(col.get(y), -1e15) - numOr(col.get(x), -1e15);
     return sort.dir === 'asc' ? -d : d;
   });
+  const sorted = sortedAll.slice(0, limit);
+  const left = sortedAll.length - sorted.length;
   const maxViews = Math.max(1, ...videos.map((v) => v.stats.views ?? 0));
   const head = cols
     .map((c) => {
@@ -961,7 +979,8 @@ function videosTableHtml(a, videos, sort, watched = new Set(), scores = new Map(
       return `<tr>${cells.join('')}</tr>`;
     })
     .join('');
-  return `<div class="table-wrap"><table><thead><tr>${head}<th scope="col"><span class="sr-only">${tr('Suivi')}</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const more = left > 0 ? `<p class="more-rows"><button type="button" class="btn ghost" data-more-rows>${tr('Afficher plus ({n} restantes)', { n: left })}</button></p>` : '';
+  return `<div class="table-wrap"><table><thead><tr>${head}<th scope="col"><span class="sr-only">${tr('Suivi')}</span></th></tr></thead><tbody>${rows}</tbody></table></div>${more}`;
 }
 
 const GOAL_STEPS = [100, 250, 500, 1e3, 2.5e3, 5e3, 1e4, 2.5e4, 5e4, 1e5, 2.5e5, 5e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8, 5e8, 1e9];
@@ -1509,7 +1528,11 @@ async function renderAccount(id, token) {
     if (!shown.length) return;
     const f = vstate.filter;
     const list = f === 'short' ? shown.filter((v) => v.isShort) : f === 'long' ? shown.filter((v) => !v.isShort) : shown;
-    $('#videos').innerHTML = videosTableHtml(a, list, vstate.sort, watchedIds, sc.scores);
+    $('#videos').innerHTML = videosTableHtml(a, list, vstate.sort, watchedIds, sc.scores, vstate.rows);
+    $('[data-more-rows]', $('#videos'))?.addEventListener('click', () => {
+      vstate.rows += VIDEO_ROWS_MORE;
+      drawVideos();
+    });
     $$('[data-watch]', $('#videos')).forEach((b) =>
       b.addEventListener('click', async () => {
         setBusy(b, true);
@@ -1539,6 +1562,7 @@ async function renderAccount(id, token) {
   $$('[data-arch]').forEach((b) =>
     b.addEventListener('click', () => {
       vstate.archive = b.dataset.arch === '1';
+      vstate.rows = VIDEO_ROWS;
       router();
     }),
   );
@@ -1561,6 +1585,7 @@ async function renderAccount(id, token) {
   $$('[data-vf]').forEach((b) =>
     b.addEventListener('click', () => {
       vstate.filter = b.dataset.vf;
+      vstate.rows = VIDEO_ROWS;
       $$('[data-vf]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
       drawVideos();
     }),

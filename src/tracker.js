@@ -190,7 +190,10 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     });
     // Downloads take time: the account may have been deleted or replaced by an import.
     if (store.getAccount(account.id) !== account) {
-      if (!store.getAccount(account.id)) await media.removeByPrefix(`${account.id}_`).catch(() => {});
+      if (!store.getAccount(account.id)) {
+        const keepFor = store.listAccounts().map((a) => `${a.id}_`);
+        await media.removeByPrefix(`${account.id}_`, { keepFor }).catch(() => {});
+      }
       return false;
     }
     account.name = r.name;

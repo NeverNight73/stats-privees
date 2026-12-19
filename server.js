@@ -176,7 +176,8 @@ export async function createApp({
   }
   /** Another device's file brought changes in: drop the images of what it deleted. */
   async function onSynced({ accounts, watch }) {
-    for (const id of accounts) await media.removeByPrefix(`${id}_`);
+    const keepFor = store.listAccounts().map((a) => `${a.id}_`);
+    for (const id of accounts) await media.removeByPrefix(`${id}_`, { keepFor });
     for (const id of watch) await media.removeByPrefix(`watch_${id}`);
     tracker.reschedule();
   }
@@ -320,7 +321,7 @@ export async function createApp({
           requireAccount(r1);
           store.removeAccount(r1);
           await store.save();
-          await media.removeByPrefix(`${r1}_`);
+          await media.removeByPrefix(`${r1}_`, { keepFor: store.listAccounts().map((a) => `${a.id}_`) });
           tracker.reschedule();
           return json(res, 204);
         }

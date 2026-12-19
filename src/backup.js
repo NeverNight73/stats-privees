@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { UserError } from './util.js';
 import { VERSION } from '../public/lib/version.js';
+import { DELETED_MS } from './store.js';
 
 export const BACKUP_NAME = 'stats-privees-auto.json';
 export const PREVIOUS_NAME = 'stats-privees-auto-precedente.json';
@@ -180,6 +181,9 @@ export async function createBackup({ dataDir, store, target, log = console, now 
   }
 
   const UNAVAILABLE = 'La synchronisation n’est pas disponible sur cet appareil.';
+  const UNREADABLE = 'Un fichier de synchronisation de l’autre appareil est illisible (trop gros ?).';
+  /** Sync files that could not be read, and in how many exchanges in a row (a copy under way is not an error). */
+  const unreadable = new Map();
   /** Merge the other devices' files, then write ours if something changed. Theirs are never written. */
   async function exchange() {
     let added = 0;
@@ -193,15 +197,27 @@ export async function createBackup({ dataDir, store, target, log = console, now 
       share.device ||= randomBytes(8).toString('hex');
       const own = `stats-privees-sync-${share.device}.json`;
       const names = await target.list(config);
+      for (const known of [...unreadable.keys()]) if (!names.includes(known)) unreadable.delete(known);
       for (const name of names) {
         if (name === own || !SYNC_NAME.test(name)) continue;
         try {
           const text = await target.read(name, config);
-          if (typeof text !== 'string') continue;
+          if (typeof text !== 'string') {
+            unreadable.set(name, (unreadable.get(name) ?? 0) + 1);
+            continue;
+          }
+          unreadable.delete(name);
           const hash = await digest(`${VERSION}\n${text}`); // read again after an update of the app
           if (share.hashes[name] === hash) continue;
           const data = JSON.parse(text); // half downloaded: throws, tried again next time
           if (!data || !Array.isArray(data.accounts)) continue;
+          // A device that has not written for longer than deletions are remembered: what it still holds
+          // could bring back accounts deleted since (the record of the deletion is gone).
+          const writtenAt = Date.parse(data.sync?.at);
+          if (Number.isFinite(writtenAt) && now() - writtenAt > DELETED_MS) {
+            share.hashes[name] = hash;
+            continue;
+          }
           if (!copied && store.wouldRemove(data)) {
             // another device deleted accounts: keep what this one had, in case it was a mistake
             await writeFile(path.join(dataDir, 'db.avant-sync.json'), JSON.stringify(store.exportData()), 'utf8');
@@ -235,7 +251,7 @@ export async function createBackup({ dataDir, store, target, log = console, now 
         }
         syncedRevision = revision;
       }
-      share.syncError = null;
+      share.syncError = [...unreadable.values()].some((n) => n >= 3) ? UNREADABLE : null;
     } catch (err) {
       share.syncError = err.message;
     }

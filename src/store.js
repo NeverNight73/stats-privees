@@ -151,7 +151,7 @@ const ALERT_TYPE_LIST = ['milestone', 'viral', 'drop', 'reader', 'record', 'reca
 
 // ---------- what two devices share (see src/backup.js) ----------
 /** A deletion is remembered this long, so that another device's copy cannot bring it back. */
-const DELETED_MS = 90 * DAY;
+export const DELETED_MS = 90 * DAY;
 const MAX_SEEN_ALERTS = 2000;
 /** Alerts about this device itself: each device raises its own. */
 const LOCAL_ALERTS = ['update', 'reader'];

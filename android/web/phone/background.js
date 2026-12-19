@@ -8,14 +8,14 @@ export function createBackgroundRefresh({ app, accounts, widgetRows, native }) {
       const result = app.store.settings.autoRefreshHours ? await app.tracker.refreshAll({ onlyDue: true }) : null;
       if (result) await app.store.flush();
       // a folder out of reach must not cost the widgets their reading
-      await Promise.resolve(app.sync?.()).catch((err) => console.warn(err));
+      const synced = await Promise.resolve(app.sync?.()).catch((err) => console.warn(err));
       // no timers in the hidden page: evening recap and ideas of the day are checked here
       if (app.tracker.checkDaily) {
         await app.tracker.checkDaily();
         await app.store.flush();
       }
-      // nothing new: the widgets keep their reading time
-      if (result?.ok) native?.setWidget?.(JSON.stringify(widgetRows(await accounts())));
+      // nothing new (no reading, nothing from the other device): the widgets keep their reading time
+      if (result?.ok || synced?.added) native?.setWidget?.(JSON.stringify(widgetRows(await accounts())));
     } finally {
       native?.backgroundDone?.();
     }

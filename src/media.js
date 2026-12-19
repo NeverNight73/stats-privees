@@ -93,10 +93,16 @@ export async function createMedia(dir, net) {
   /** Without reading it: called for every video at every reading. */
   const has = async (name) => NAME_RE.test(name) && (await fileInfo(path.join(dir, name))) !== null;
 
-  async function removeByPrefix(prefix) {
+  /**
+   * Delete the files whose name starts with `prefix`. `keepFor`: longer prefixes of other owners
+   * (account "foo_bar" next to account "foo"): their files are never taken for this one's.
+   */
+  async function removeByPrefix(prefix, { keepFor = [] } = {}) {
     const safe = fileFor(prefix).replace(/\.img$/, '');
+    const others = keepFor.map((p) => fileFor(p).replace(/\.img$/, '')).filter((p) => p.length > safe.length && p.startsWith(safe));
     const files = await readdir(dir).catch(() => []);
-    await Promise.all(files.filter((f) => f.startsWith(safe)).map((f) => unlink(path.join(dir, f)).catch(() => {})));
+    const mine = files.filter((f) => f.startsWith(safe) && !others.some((p) => f.startsWith(p)));
+    await Promise.all(mine.map((f) => unlink(path.join(dir, f)).catch(() => {})));
   }
 
   /**

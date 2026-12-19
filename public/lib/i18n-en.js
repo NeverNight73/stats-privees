@@ -696,6 +696,7 @@ export default {
   "La colonne « Sur 24 h » se remplit à partir du deuxième relevé.": "The “Last 24 h” column fills in from the second reading.",
   "Archives ({n})": "Archive ({n})",
   "Actuelles ({n})": "Current ({n})",
+  "Afficher plus ({n} restantes)": "Show more ({n} left)",
   "{label} de {name} sur la période choisie. Flèches gauche et droite pour parcourir les relevés.": "{label} of {name} over the chosen period. Left and right arrows to browse the readings.",
   "Gain quotidien de {label}. Flèches gauche et droite pour parcourir les jours.": "Daily {label} gain. Left and right arrows to browse the days.",
   "{name} n’a plus de groupe.": "{name} no longer has a group.",

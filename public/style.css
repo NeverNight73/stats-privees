@@ -1124,6 +1124,11 @@ p {
 }
 
 /* ---------- tables ---------- */
+.more-rows {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 0;
+}
 .table-wrap {
   /* keeps .sr-only header text inside the scroller: outside, it widened the phone page */
   position: relative;
