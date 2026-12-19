@@ -64,7 +64,7 @@ export function detectAlerts({ account, prevFollowers, snaps, videos, enabled, n
         type: 'milestone',
         accountId: account.id,
         title: `${name} a passé ${fmt(m)} abonnés`,
-        body: `${fmt(followers)} abonnés${last.followersApprox ? ' (chiffre arrondi par YouTube)' : ''}.`,
+        body: `${fmt(followers)} abonnés${last.followersApprox ? ` (chiffre arrondi par ${account.platform === 'telegram' ? 'Telegram' : 'YouTube'})` : ''}.`,
       });
     }
   }

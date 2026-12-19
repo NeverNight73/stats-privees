@@ -110,6 +110,9 @@ html.screen-open { overflow: hidden; }
 .screen-plat.p-youtube { color: var(--yt); }
 .screen-plat.p-tiktok { color: var(--tt); }
 .screen-plat.p-twitch { color: var(--tw); }
+.screen-plat.p-bluesky { color: #1185fe; }
+.screen-plat.p-mastodon { color: #6364ff; }
+.screen-plat.p-telegram { color: #27a7e7; }
 .screen-live { color: var(--down); font-weight: 600; }
 .screen-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .screen-figure {

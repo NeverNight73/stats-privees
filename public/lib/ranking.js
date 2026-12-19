@@ -51,7 +51,7 @@ function groupHtml({ group, label, rows }) {
     .map(
       (r) => `<tr${r.rank === 1 ? ' class="rank-first"' : ''}>
       <td class="rank-pos">${r.rank ?? F.DASH}</td>
-      <th scope="row"><a href="#/compte/${F.esc(encodeURIComponent(r.id))}">${icon(['tiktok', 'twitch'].includes(r.platform) ? r.platform : 'youtube', 14)}<span>${F.esc(r.name)}</span></a><span class="rank-sub">${tr('{n} abonnés', { n: F.compact(r.followers) })}</span></th>
+      <th scope="row"><a href="#/compte/${F.esc(encodeURIComponent(r.id))}">${icon(r.platform, 14)}<span>${F.esc(r.name)}</span></a><span class="rank-sub">${tr('{n} abonnés', { n: F.compact(r.followers) })}</span></th>
       <td class="num">${gainCell(r.d7)}</td>
       <td class="num">${gainCell(r.d30)}</td>
     </tr>`,

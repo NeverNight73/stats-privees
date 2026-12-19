@@ -1,6 +1,6 @@
 {
   "name": "stats-privees",
-  "version": "1.9.3",
+  "version": "1.10.0",
   "description": "Statistiques YouTube et TikTok en local, sans clÃ© API.",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/parsers.test.js test/store-metrics.test.js test/schedule-format.test.js test/server.test.js test/regressions.test.js test/live-mode.test.js test/alerts.test.js test/tray.test.js test/watch.test.js test/insights.test.js test/lan.test.js test/portable.test.js test/notes.test.js test/analysis.test.js test/health.test.js test/apk.test.js test/phone.test.js test/window.test.js test/onefile.test.js test/data-safety.test.js test/growth.test.js test/diagnostic.test.js test/extras.test.js test/update.test.js test/custom.test.js test/backup.test.js test/background.test.js test/search.test.js test/ranking.test.js test/yearly.test.js test/changes.test.js test/i18n.test.js test/twitch.test.js test/engine2.test.js test/share.test.js test/sync.test.js test/bugs.test.js",
+    "test": "node --test test/parsers.test.js test/store-metrics.test.js test/schedule-format.test.js test/server.test.js test/regressions.test.js test/live-mode.test.js test/alerts.test.js test/tray.test.js test/watch.test.js test/insights.test.js test/lan.test.js test/portable.test.js test/notes.test.js test/analysis.test.js test/health.test.js test/apk.test.js test/phone.test.js test/window.test.js test/onefile.test.js test/data-safety.test.js test/growth.test.js test/diagnostic.test.js test/extras.test.js test/update.test.js test/custom.test.js test/backup.test.js test/background.test.js test/search.test.js test/ranking.test.js test/yearly.test.js test/changes.test.js test/i18n.test.js test/twitch.test.js test/engine2.test.js test/share.test.js test/sync.test.js test/bugs.test.js test/social.test.js",
     "test:live": "node --test test/live.test.mjs",
     "build:exe": "node scripts/build-exe.mjs",
     "build:portable": "node scripts/build-portable.mjs",

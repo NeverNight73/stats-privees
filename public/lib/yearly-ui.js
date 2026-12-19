@@ -2,6 +2,7 @@
 import { t as tr } from './i18n.js';
 import * as F from './format.js';
 import { icon } from './icons.js';
+import { followersOnly } from './metrics.js';
 
 const REASONS = {
   tracking: tr('le suivi a commencé en cours d’année'),
@@ -43,7 +44,7 @@ function monthsChart(months) {
 function accountsList(accounts) {
   return `<ul class="year-accounts">${accounts
     .map(
-      (a) => `<li><a href="#/compte/${F.esc(encodeURIComponent(a.id))}">${icon(['tiktok', 'twitch'].includes(a.platform) ? a.platform : 'youtube', 14)}<span>${F.esc(a.name)}</span></a>
+      (a) => `<li><a href="#/compte/${F.esc(encodeURIComponent(a.id))}">${icon(a.platform, 14)}<span>${F.esc(a.name)}</span></a>
       <span class="year-gain">${F.signed(a.gain, F.full)}<small>${a.pct == null ? '' : F.signedPct(a.pct)}${a.reasons.length ? ` ${a.since ? tr('depuis le {date}', { date: F.date(a.since, { day: 'numeric', month: 'short' }) }) : tr('depuis le début du suivi')}` : ''}</small></span></li>`,
     )
     .join('')}</ul>`;
@@ -69,8 +70,8 @@ export function yearlyHtml(review, { years = [], base = '#/annee' } = {}) {
   const t = review.totals;
   const best = review.bestMonth;
   const video = review.bestVideo;
-  // Only Twitch channels: there are no videos to count.
-  const videos = !review.accounts.every((a) => a.platform === 'twitch');
+  // Only followers-only accounts (Twitch, Bluesky...): there are no videos to count.
+  const videos = !review.accounts.every((a) => followersOnly(a.platform));
 
   return `<div class="yearly">${head}${why}
   <div class="year-grid">

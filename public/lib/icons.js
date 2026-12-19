@@ -20,6 +20,10 @@ const P = {
   tiktok: '<path d="M13.5 3.5v11a3.75 3.75 0 1 1-3.75-3.75"/><path d="M13.5 3.5c.4 2.7 2.3 4.6 5 4.9"/>',
   // generic "live broadcast" glyph, not the Twitch trademark
   twitch: '<circle class="f" cx="12" cy="12" r="2.4"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+  // generic glyphs, not the trademarks: a cloud (sky), linked servers (federation), a paper plane
+  bluesky: '<path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.5 4.5 4.5 0 0 0 7 18.5z"/>',
+  mastodon: '<circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M10.8 7.7 6.7 15.3M13.2 7.7l4.1 7.6M8 17.5h8"/>',
+  telegram: '<path d="M21 4 3 11l6 2.5L11.5 20l3-4.5 4.5 3.5z"/><path d="M9 13.5 21 4"/>',
   users: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18.5 14.8c1.7.7 2.8 2.5 3 5.2"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',

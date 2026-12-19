@@ -4,6 +4,8 @@ Statistiques **YouTube** et **TikTok** sur ton ordinateur, **sans clé API, sans
 L’app lit les pages publiques (comme un navigateur), garde un historique local et trace l’évolution.
 Chaînes **Twitch** aussi (abonnés et direct), via le service tiers [decapi.me](https://decapi.me), qui voit les chaînes suivies et ton adresse IP.
 
+**Bluesky**, **Mastodon** et les chaînes publiques **Telegram** aussi (abonnés seulement), lus sur leurs pages et API publiques, sans clé ni connexion. Instagram, X, Facebook et Threads ne sont pas ajoutés : ils exigent une connexion.
+
 ## Lancer
 
 1. Installer [Node.js](https://nodejs.org) (version LTS, 18 ou plus). Aucune autre dépendance.

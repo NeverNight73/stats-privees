@@ -114,7 +114,7 @@ describe('phone runtime: the engine without a network server', () => {
     assert.ok(jsonOf(s).autoRefreshHours >= 0);
     const bad = await local.request('POST', '/api/accounts', { platform: 'myspace', input: 'x' });
     assert.equal(bad.status, 400);
-    assert.match(jsonOf(bad).error, /YouTube ou TikTok/);
+    assert.match(jsonOf(bad).error, /Choisis un réseau dans la liste/);
     const put = await local.request('PUT', '/api/settings', { autoRefreshHours: 3 });
     assert.equal(jsonOf(put).autoRefreshHours, 3);
     assert.equal((await local.request('GET', '/api/nope')).status, 404);

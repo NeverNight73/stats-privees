@@ -561,7 +561,7 @@ export function normalizePostGoal(g) {
 /** Keep only known fields with the right types (protects the UI from odd/old backup files). */
 function normalizeAccount(a) {
   if (!a || typeof a.id !== 'string' || !/^[\w-]{3,140}$/.test(a.id)) return null;
-  if (!['youtube', 'tiktok', 'twitch'].includes(a.platform)) return null;
+  if (!['youtube', 'tiktok', 'twitch', 'bluesky', 'mastodon', 'telegram'].includes(a.platform)) return null;
   if (!a.ref || typeof a.ref.kind !== 'string' || typeof a.ref.value !== 'string' || !a.ref.value) return null;
   const meta = a.meta && typeof a.meta === 'object' ? a.meta : {};
   return {

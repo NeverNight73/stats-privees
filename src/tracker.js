@@ -2,10 +2,11 @@
 import { fetchYouTube, parseYouTubeInput } from './youtube.js';
 import { fetchTikTok, parseTikTokInput } from './tiktok.js';
 import { fetchTwitch, parseTwitchInput } from './twitch.js';
+import { fetchBluesky, parseBlueskyInput, fetchMastodon, parseMastodonInput, fetchTelegram, parseTelegramInput } from './social.js';
 import { UserError, sleep } from './util.js';
 import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders, liveAlert, goalReminder } from './alerts.js';
 import { parseVideoInput, fetchVideo } from './watch.js';
-import { lastWith } from '../public/lib/metrics.js';
+import { lastWith, followersOnly } from '../public/lib/metrics.js';
 import { imageHash } from './media.js';
 
 const MIN = 60000;
@@ -14,6 +15,15 @@ const HOUR = 3600000;
 const MAX_TIMER_MS = 15 * MIN;
 /** Twitch is read through a rate-limited third party: never more often than this automatically. */
 export const TWITCH_MIN_MS = 5 * MIN;
+/** Bluesky, Mastodon and Telegram: public pages, never read more often than this automatically. */
+export const SOCIAL_MIN_MS = 2 * MIN;
+
+/** Short, stable tag for a key (FNV-1a): keeps two ids apart when cleaning the key made them equal. */
+function keyHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+}
 /**
  * decapi.me allows 100 requests per window and a reading takes up to 6: "refresh all" reads at
  * most this many Twitch accounts within TWITCH_MIN_MS, the least recently read first.
@@ -31,7 +41,8 @@ export const VIDEO_REFRESH_MS = 30 * MIN;
  * that just showed a captcha) and at most 1 h.
  */
 export function accountDueAt(account, hours) {
-  const interval = Math.max(hours * HOUR, account.platform === 'twitch' ? TWITCH_MIN_MS : 0);
+  // Twitch goes through a rate-limited third party; the other followers-only sites are read gently too.
+  const interval = Math.max(hours * HOUR, account.platform === 'twitch' ? TWITCH_MIN_MS : followersOnly(account.platform) ? SOCIAL_MIN_MS : 0);
   const ok = Date.parse(account.lastRefresh ?? '') || 0;
   const failed = account.lastError ? Date.parse(account.lastError.at) || 0 : 0;
   return failed > ok ? failed + Math.min(Math.max(interval, 5 * MIN), HOUR) : ok + interval;
@@ -127,6 +138,9 @@ export function createTracker({ store, net, media, log = console, betweenAccount
 
   function fetchFor(platform, ref, { light = false, avatar = true } = {}) {
     if (platform === 'twitch') return fetchTwitch(ref, net, { avatar });
+    if (platform === 'bluesky') return fetchBluesky(ref, net);
+    if (platform === 'mastodon') return fetchMastodon(ref, net);
+    if (platform === 'telegram') return fetchTelegram(ref, net);
     if (platform === 'youtube') return fetchYouTube(ref, net, { withVideos: !light });
     if (platform === 'tiktok') {
       return fetchTikTok(ref, net, { detailed: store.settings.tiktokDetailed, delayMs: tiktokDelayMs, withVideos: !light });
@@ -257,8 +271,8 @@ export function createTracker({ store, net, media, log = console, betweenAccount
 
   async function addAccount(platform, input) {
     readings++;
-    const parse = { youtube: parseYouTubeInput, tiktok: parseTikTokInput, twitch: parseTwitchInput }[platform];
-    if (!parse) throw new UserError('Choisis YouTube ou TikTok.');
+    const parse = { youtube: parseYouTubeInput, tiktok: parseTikTokInput, twitch: parseTwitchInput, bluesky: parseBlueskyInput, mastodon: parseMastodonInput, telegram: parseTelegramInput }[platform];
+    if (!parse) throw new UserError('Choisis un réseau dans la liste.');
     const ref = parse(input);
     // Twitch: the login is the identifier, so no request is spent on an account already followed.
     if (platform === 'twitch' && store.getAccount(`twitch-${ref.value}`)) throw new UserError(`${ref.value} est déjà suivi.`, 409);
@@ -270,9 +284,14 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       throw err;
     }
     report(platform);
-    const id = `${platform}-${r.key}`.replace(/[^\w-]/g, '_');
+    let id = `${platform}-${r.key}`.replace(/[^\w-]/g, '_');
     // Check and insert with no await in between, so two parallel adds cannot duplicate.
-    if (store.getAccount(id)) throw new UserError(`${r.name} est déjà suivi.`, 409);
+    const taken = store.getAccount(id);
+    const same = (a) => a.platform === platform && String(a.key) === String(r.key);
+    if ((taken && (taken.key == null || String(taken.key) === String(r.key))) || store.listAccounts().some(same)) throw new UserError(`${r.name} est déjà suivi.`, 409);
+    // A key with "@" or "." (Mastodon "user@server") can share its id with another account: tell them apart.
+    // Ids are kept under 140 characters (see normalizeAccount in store.js).
+    if (taken || id.length > 120) id = `${id.slice(0, 120)}-${keyHash(String(r.key))}`;
     const t = new Date().toISOString();
     const account = { id, platform, key: r.key, ref: r.ref, addedAt: t, name: r.name };
     if (platform === 'twitch') account.avatarAt = t;
@@ -389,7 +408,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       if (!account) throw new UserError('Compte inconnu.', 404);
       try {
         const twitch = account.platform === 'twitch';
-        const light = !twitch && wantsLight(account, full);
+        const light = !followersOnly(account.platform) && wantsLight(account, full);
         // The picture is one more request: once a day is enough.
         const avatar = twitch && !(Date.now() - Date.parse(account.avatarAt ?? '') < DAY);
         let r;

@@ -49,8 +49,28 @@ const PLATFORM = {
     example: 'twitch.tv/twitch',
     notice: tr('Les chiffres Twitch viennent de decapi.me, un service tiers : il voit le nom des chaînes suivies et ton adresse IP. L’image de la chaîne est téléchargée depuis les serveurs de Twitch.'),
   },
+  // Followers only, read from public pages with no key and no login.
+  bluesky: {
+    label: 'Bluesky',
+    open: tr('Ouvrir sur Bluesky'),
+    placeholder: tr('Lien du profil ou @pseudo.bsky.social'),
+    example: 'bsky.app/profile/bsky.app',
+  },
+  mastodon: {
+    label: 'Mastodon',
+    open: tr('Ouvrir sur Mastodon'),
+    placeholder: tr('@pseudo@serveur ou lien du profil'),
+    example: '@Gargron@mastodon.social',
+  },
+  telegram: {
+    label: 'Telegram',
+    open: tr('Ouvrir sur Telegram'),
+    placeholder: tr('Lien de la chaîne ou @nom'),
+    example: 't.me/durov',
+    notice: tr('Telegram arrondit les gros nombres (9,67 M) : les abonnés sont approximatifs au-delà de 1 000. Seules les chaînes publiques sont lues.'),
+  },
 };
-const noVideos = (a) => a.platform === 'twitch';
+const noVideos = (a) => M.followersOnly(a.platform);
 const RANGES = [
   ['7', tr('7 j')],
   ['30', tr('30 j')],
@@ -107,9 +127,9 @@ const prefs = (() => {
 // Stored preferences can be stale or hand-edited: fall back to defaults on anything unexpected.
 (function validatePrefs() {
   const allowed = {
-    platform: ['youtube', 'tiktok', 'twitch'],
+    platform: ['youtube', 'tiktok', 'twitch', 'bluesky', 'mastodon', 'telegram'],
     sort: ['followers', 'growth', 'growthPct', 'name', 'recent'],
-    filter: ['all', 'youtube', 'tiktok', 'twitch'],
+    filter: ['all', 'youtube', 'tiktok', 'twitch', 'bluesky', 'mastodon', 'telegram'],
     layout: ['cards', 'table'],
     range: ['7', '30', '90', '365', 'all'],
     cmpMetric: ['followers', 'reach'],
@@ -222,7 +242,7 @@ function avatarWrap(a, size = '') {
 function followersHtml(latest, { full = false } = {}) {
   const v = latest?.followers;
   if (v == null) return F.DASH;
-  if (latest.followersApprox) return `<span class="approx" title="${tr('Arrondi par YouTube')}">≈</span>${F.compact(v)}`;
+  if (latest.followersApprox) return `<span class="approx" title="${tr('Chiffre arrondi par le site')}">≈</span>${F.compact(v)}`;
   return full ? F.full(v) : F.compact(v);
 }
 
@@ -601,9 +621,10 @@ function boardHtml(accounts) {
   const yt = accounts.filter((a) => a.platform === 'youtube');
   const tt = accounts.filter((a) => a.platform === 'tiktok');
   const tw = accounts.filter((a) => a.platform === 'twitch');
+  const other = accounts.filter((a) => !['youtube', 'tiktok', 'twitch'].includes(a.platform));
   const sum = (list, f) => list.reduce((s, a) => s + (a.summary.latest?.[f] ?? 0), 0);
   const errors = accounts.filter(hasError).length;
-  const scope = [yt.length ? tn(yt.length, '{n} chaîne YouTube', '{n} chaînes YouTube') : '', tt.length ? tn(tt.length, '{n} compte TikTok', '{n} comptes TikTok') : '', tw.length ? tn(tw.length, '{n} chaîne Twitch', '{n} chaînes Twitch') : '']
+  const scope = [yt.length ? tn(yt.length, '{n} chaîne YouTube', '{n} chaînes YouTube') : '', tt.length ? tn(tt.length, '{n} compte TikTok', '{n} comptes TikTok') : '', tw.length ? tn(tw.length, '{n} chaîne Twitch', '{n} chaînes Twitch') : '', other.length ? tn(other.length, '{n} autre compte', '{n} autres comptes') : '']
     .filter(Boolean)
     .join(tr(' et '));
   const rows = [
@@ -616,8 +637,8 @@ function boardHtml(accounts) {
   return `<section class="board" aria-label="${tr('Audience cumulée')}">
     <div class="board-main">
       <div class="board-label">${icon('users', 16)}${tr('Abonnés cumulés')}</div>
-      <div class="board-figure">${anyApprox ? `<span class="approx" title="${tr('Inclut des chiffres arrondis par YouTube')}">≈</span>` : ''}${F.full(total)}</div>
-      <p class="board-sub">${tr('Sur {scope}.', { scope })}${anyApprox ? tr(' YouTube arrondit ses abonnés publics.') : ''}</p>
+      <div class="board-figure">${anyApprox ? `<span class="approx" title="${tr('Inclut des chiffres arrondis par le site')}">≈</span>` : ''}${F.full(total)}</div>
+      <p class="board-sub">${tr('Sur {scope}.', { scope })}${anyApprox ? tr(' Certains abonnés sont arrondis par leur site (YouTube, Telegram).') : ''}</p>
     </div>
     <dl class="board-side">${rows}</dl>
   </section>`;
@@ -686,7 +707,7 @@ function accountsSectionHtml(accounts) {
   return `<div class="toolbar">
     <h2>${tr('Comptes suivis')}</h2>
     <div class="seg" role="radiogroup" aria-label="${tr('Filtrer par plateforme')}">
-      ${[['all', tr('Tous')], ['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['twitch', 'Twitch']].map(([k, l]) => `<button type="button" role="radio" data-filter="${k}" aria-checked="${prefs.filter === k}">${l}</button>`).join('')}
+      ${[['all', tr('Tous')], ...Object.entries(PLATFORM).filter(([k]) => ['youtube', 'tiktok', 'twitch'].includes(k) || prefs.filter === k || accounts.some((a) => a.platform === k)).map(([k, p]) => [k, p.label])].map(([k, l]) => `<button type="button" role="radio" data-filter="${k}" aria-checked="${prefs.filter === k}">${l}</button>`).join('')}
     </div>
     <label class="sr-only" for="sort">${tr('Trier par')}</label>
     <select id="sort" class="select">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${prefs.sort === k ? 'selected' : ''}>${tr('Trier : {label}', { label: l })}</option>`).join('')}</select>
@@ -794,6 +815,9 @@ function bindDashboard() {
     const v = input.value.toLowerCase();
     if (v.includes('tiktok.com') && prefs.platform !== 'tiktok') setPlatform('tiktok');
     else if (v.includes('twitch.tv') && prefs.platform !== 'twitch') setPlatform('twitch');
+    else if ((v.includes('bsky.app') || v.includes('.bsky.social')) && prefs.platform !== 'bluesky') setPlatform('bluesky');
+    else if (/^@?[^@\s/]+@[^@\s/]+\.[a-z]/.test(v) && prefs.platform !== 'mastodon') setPlatform('mastodon');
+    else if (/(^|\/\/|\.)(t|telegram)\.me\//.test(v) && prefs.platform !== 'telegram') setPlatform('telegram');
     else if ((v.includes('youtube.com') || v.includes('youtu.be')) && prefs.platform !== 'youtube') setPlatform('youtube');
   });
   // The error stays under the field until the user types again.
@@ -1302,7 +1326,7 @@ async function renderAccount(id, token) {
     a.handle ? `<span>${F.esc(a.handle)}</span>` : '',
     a.meta?.country ? `<span>${F.esc(a.meta.country)}</span>` : '',
     a.meta?.joined ? `<span>${tr('Créé le {date}', { date: F.date(a.meta.joined) })}</span>` : '',
-    a.platform === 'tiktok' && L.following != null ? `<span>${tr('{n} abonnements', { n: F.full(L.following) })}</span>` : '',
+    ['tiktok', 'bluesky', 'mastodon'].includes(a.platform) && L.following != null ? `<span>${tr('{n} abonnements', { n: F.full(L.following) })}</span>` : '',
     `<a href="${F.esc(F.safeUrl(a.url))}" target="_blank" rel="noopener noreferrer">${P.open}${icon('external', 13)}</a>`,
   ]
     .filter(Boolean)
@@ -1348,7 +1372,7 @@ async function renderAccount(id, token) {
       <div class="board-label">${icon('users', 16)}${tr('Abonnés')}</div>
       <div class="board-figure">${followersHtml(L, { full: true })}</div>
       <div class="board-sub chips">${chip(s.deltas.followers.d1, '24 h', { pct: true })}${chip(s.deltas.followers.d7, tr('7 j'), { pct: true })}${chip(s.deltas.followers.d30, tr('30 j'), { pct: true })}</div>
-      ${L.followersApprox ? `<p class="board-note">${tr('YouTube arrondit publiquement les abonnés à trois chiffres : la courbe avance par paliers.')}</p>` : ''}
+      ${L.followersApprox ? `<p class="board-note">${a.platform === 'telegram' ? tr('Telegram arrondit les gros nombres d’abonnés : la courbe avance par paliers.') : tr('YouTube arrondit publiquement les abonnés à trois chiffres : la courbe avance par paliers.')}</p>` : ''}
     </div>
     <dl class="board-side">
       ${noVideos(a) ? '' : `<div><dt>${icon(reach === 'views' ? 'eye' : 'heart', 16)}${P.reach}</dt><dd title="${F.esc(F.full(L[reach]))}">${F.compact(L[reach])}${reachDelta ? `<small>${tr('{n} en 7 j', { n: F.signed(reachDelta.abs) })}</small>` : ''}</dd></div>
@@ -1698,7 +1722,7 @@ async function renderCompare(token) {
         <div class="seg" role="radiogroup" aria-label="${tr('Affichage')}">${[['pct', tr('Évolution en %')], ['abs', tr('Valeurs')]].map(([k, l]) => `<button type="button" role="radio" data-cmode="${k}" aria-checked="${prefs.cmpMode === k}">${l}</button>`).join('')}</div>
       </div>
     </div>
-    <p class="panel-note">${prefs.cmpMetric === 'reach' ? tr('L’audience totale correspond aux vues totales sur YouTube et aux likes totaux sur TikTok. ') : ''}${prefs.cmpMetric === 'reach' && accounts.some(noVideos) ? tr('Les chaînes Twitch n’ont pas d’audience totale : elles n’apparaissent pas ici. ') : ''}${pctMode ? tr('Chaque courbe part de 0 % au premier relevé de la période : on compare des rythmes, pas des tailles.') : tr('Valeurs brutes, sur un seul axe.')}</p>
+    <p class="panel-note">${prefs.cmpMetric === 'reach' ? tr('L’audience totale correspond aux vues totales sur YouTube et aux likes totaux sur TikTok. ') : ''}${prefs.cmpMetric === 'reach' && accounts.some(noVideos) ? tr('Les comptes sans vidéos (Twitch, Bluesky, Mastodon, Telegram) n’ont pas d’audience totale : ils n’apparaissent pas ici. ') : ''}${pctMode ? tr('Chaque courbe part de 0 % au premier relevé de la période : on compare des rythmes, pas des tailles.') : tr('Valeurs brutes, sur un seul axe.')}</p>
     ${
       accounts.some((a) => a.group)
         ? `<div class="row group-pick"><span class="muted small">${tr('Sélection rapide :')}</span>${Object.entries(GROUPS)
@@ -2675,6 +2699,7 @@ async function renderSettings(token) {
         <li>${tr('<strong>YouTube :</strong> abonnés (arrondis par YouTube), vues totales exactes, nombre de vidéos, vues et likes des 15 dernières vidéos.')}</li>
         <li>${tr('<strong>TikTok :</strong> abonnés, likes totaux et vidéos exacts ; vues, likes, commentaires, partages et favoris des 10 dernières vidéos.')}</li>
         <li>${tr('<strong>Twitch :</strong> abonnés, et pendant un direct les spectateurs, le titre et la catégorie, via decapi.me. Ni vidéos, ni vues, ni likes.')}</li>
+        <li>${tr('<strong>Bluesky, Mastodon, Telegram :</strong> abonnés seulement, lus sur les pages et API publiques de chaque site (le serveur Mastodon choisi voit ton adresse IP). Pas de clé, pas de connexion.')}</li>
         <li>${tr('<strong>Hors de portée sans connexion au compte :</strong> durée de visionnage, revenus, démographie, sources de trafic. Saisis-les avec « Ajouter un relevé » si besoin.')}</li>
         <li>${tr('Si TikTok demande un captcha après trop de requêtes, le relevé échoue proprement et reprend une heure plus tard.')}</li>
       </ul></div>

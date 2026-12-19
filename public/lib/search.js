@@ -13,7 +13,7 @@ export function normalize(s) {
     .trim();
 }
 
-const PLATFORM = { youtube: 'YouTube', tiktok: 'TikTok', twitch: 'Twitch' };
+const PLATFORM = { youtube: 'YouTube', tiktok: 'TikTok', twitch: 'Twitch', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram' };
 
 /** 0..3 for the name (start, word start, inside), 4 when only the other fields help, null when out. */
 function score(tokens, query, name, extra) {

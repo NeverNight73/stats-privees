@@ -140,9 +140,13 @@ export function summarizeVideos(videos, now = Date.now()) {
   };
 }
 
-/** Main "reach" metric: total views on YouTube, total likes on TikTok; Twitch has none (null). */
+/** Platforms read for their followers only: no videos, no views, no likes. */
+export const FOLLOWERS_ONLY = ['twitch', 'bluesky', 'mastodon', 'telegram'];
+export const followersOnly = (platform) => FOLLOWERS_ONLY.includes(platform);
+
+/** Main "reach" metric: total views on YouTube, total likes on TikTok; followers-only platforms have none (null). */
 export function reachField(platform) {
-  if (platform === 'twitch') return null;
+  if (followersOnly(platform)) return null;
   return platform === 'youtube' ? 'views' : 'likes';
 }
 

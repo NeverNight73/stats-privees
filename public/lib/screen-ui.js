@@ -16,9 +16,9 @@ function cardHtml(a) {
   const avatar = a.avatar
     ? `<img class="screen-avatar" src="/media/${encodeURIComponent(a.avatar)}?v=${v}" alt="">`
     : `<span class="screen-avatar" aria-hidden="true">${F.esc((a.name || '?').trim().charAt(0).toUpperCase())}</span>`;
-  const approx = latest?.followersApprox ? `<span class="screen-approx" title="${tr('Arrondi par YouTube')}">≈</span>` : '';
+  const approx = latest?.followersApprox ? `<span class="screen-approx" title="${tr('Chiffre arrondi par le site')}">≈</span>` : '';
   return `<li class="screen-card">
-    <div class="screen-who">${avatar}<span class="screen-name">${F.esc(a.name)}</span><span class="screen-plat p-${F.esc(a.platform)}">${icon(a.platform, 20)}<span class="screen-sr">${{ tiktok: 'TikTok', twitch: 'Twitch' }[a.platform] ?? 'YouTube'}</span></span></div>
+    <div class="screen-who">${avatar}<span class="screen-name">${F.esc(a.name)}</span><span class="screen-plat p-${F.esc(a.platform)}">${icon(a.platform, 20)}<span class="screen-sr">${{ tiktok: 'TikTok', twitch: 'Twitch', bluesky: 'Bluesky', mastodon: 'Mastodon', telegram: 'Telegram' }[a.platform] ?? 'YouTube'}</span></span></div>
     <div class="screen-figure" data-len="${figure.length + (approx ? 1 : 0)}">${approx}${figure}</div>
     ${a.live?.online ? `<div class="screen-live">${tr('En direct')}${a.live.viewers == null ? '' : ` · ${tr('{n} spectateurs', { n: F.full(a.live.viewers) })}`}</div>` : ''}
     <div class="screen-delta ${dir}">${d ? tr('{n} sur 24 h', { n: F.signed(d.abs, F.full) }) : tr('abonnés')}</div>
