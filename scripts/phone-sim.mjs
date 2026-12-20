@@ -48,6 +48,7 @@ const NATIVE_JS = `// Simulated window.Native (the Java bridge), synchronous lik
     backupChoose: function () { if (window.__backupChosen) window.__backupChosen(); },
     backupSave: function (b64) { return call('backupSave', {}, b64) === 'ok' ? '' : 'Écriture impossible dans ce dossier.'; },
     backupList: function () { return call('backupList', {}) || '[]'; },
+    backupStamps: function () { return call('backupStamps', {}); },
     backupRead: function (name) { return call('backupRead', { name: name }); },
     // widgets and background reading: only shown in the console ( /phone/background.html )
     setWidget: function (json) { window.__widget = JSON.parse(json); console.log('[sim] widget : ' + json); },
@@ -68,6 +69,14 @@ function fsOp(op, q, body) {
     const dir = path.join(dataRoot, 'sauvegarde');
     mkdirSync(dir, { recursive: true });
     if (op === 'backupList') return JSON.stringify(readdirSync(dir));
+    if (op === 'backupStamps') {
+      const out = {};
+      for (const name of readdirSync(dir)) {
+        const s = statSync(path.join(dir, name));
+        if (s.isFile()) out[name] = `${s.size}:${Math.round(s.mtimeMs)}`;
+      }
+      return JSON.stringify(out);
+    }
     if (op === 'backupSave') {
       writeFileSync(path.join(dir, 'stats-privees-auto.json'), Buffer.from(body, 'base64'));
       return 'ok';

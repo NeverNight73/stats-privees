@@ -271,6 +271,12 @@ class EngineHost {
       return BackupFolder.list(context);
     }
 
+    /** JSON object { file name: "size:date" } of the sync files, or null when the folder cannot be read. */
+    @JavascriptInterface
+    public String backupStamps() {
+      return BackupFolder.stamps(context);
+    }
+
     /** One file of the folder, in base64; null when it cannot be read. */
     @JavascriptInterface
     public String backupRead(String name) {

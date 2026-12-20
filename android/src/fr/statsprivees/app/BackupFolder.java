@@ -126,6 +126,30 @@ final class BackupFolder {
     return names.toString();
   }
 
+  /**
+   * The sync files of the folder with their "size:date", as a JSON object, in one query and without
+   * reading any file (null when the folder cannot be read). A file the folder gives no size or date
+   * for gets null: the engine then reads it every time.
+   */
+  static String stamps(Context c) {
+    Uri tree = tree(c);
+    if (tree == null) return null;
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED};
+    org.json.JSONObject out = new org.json.JSONObject();
+    try (Cursor q = c.getContentResolver().query(children, columns, null, null, null)) {
+      while (q != null && q.moveToNext()) {
+        String name = q.getString(0);
+        if (name == null || !name.matches(SYNC_NAME)) continue;
+        if (q.isNull(1) || q.isNull(2)) out.put(name, org.json.JSONObject.NULL);
+        else out.put(name, q.getLong(1) + ":" + q.getLong(2));
+      }
+    } catch (Exception e) {
+      return null;
+    }
+    return out.toString();
+  }
+
   /** A sync file in base64, or null (not a sync file, too big, or not readable now). */
   static String read(Context c, String name) {
     Uri tree = tree(c);

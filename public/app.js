@@ -482,6 +482,9 @@ let quietTimer = null;
 for (const type of ['touchstart', 'pointerdown', 'wheel', 'scroll', 'keydown']) {
   window.addEventListener(type, () => (lastTouch = Date.now()), { passive: true, capture: true });
 }
+// The phone engine runs on this same thread: its background work (readings, sync, writes) waits for the
+// finger to lift (src/idle.js).
+if (PHONE) window.__userBusy = () => Date.now() - lastTouch < 3000;
 
 /** Redraw the current page in place, unless the person is in the middle of something. */
 function quietRefresh() {

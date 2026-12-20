@@ -8,6 +8,7 @@ import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders, liveAlert, g
 import { parseVideoInput, fetchVideo } from './watch.js';
 import { lastWith, followersOnly } from '../public/lib/metrics.js';
 import { imageHash } from './media.js';
+import { untilQuiet } from './idle.js';
 
 const MIN = 60000;
 const DAY = 86400000;
@@ -131,6 +132,11 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   };
   const inflight = new Map();
   let running = null;
+  /**
+   * During a run over all the accounts the database is written once, at the end: on the phone each
+   * write of the whole file stops the screen for a moment, and a run used to make one per account.
+   */
+  let batching = false;
   /** Counts readings started: the thumbnail sweep stops as soon as one begins. */
   let readings = 0;
   let timer = null;
@@ -264,7 +270,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
     }
     emit(raised);
     // Light readings can come every 30 s: write them to disk in batches.
-    if (light) store.saveLater();
+    if (light || batching) store.saveLater();
     else await store.save();
     return true;
   }
@@ -347,7 +353,8 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       );
       emit(raised);
     }
-    await store.save();
+    if (batching) store.saveLater();
+    else await store.save();
     return true;
   }
 
@@ -390,7 +397,8 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       } catch (err) {
         if (store.getWatch(id) === w) {
           w.lastError = { message: err.message, at: new Date().toISOString() };
-          await store.save().catch(() => {});
+          if (batching) store.saveLater();
+          else await store.save().catch(() => {});
         }
         throw err;
       }
@@ -428,7 +436,8 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       } catch (err) {
         if (store.getAccount(id) === account) {
           account.lastError = { message: err.message, at: new Date().toISOString() };
-          await store.save().catch(() => {});
+          if (batching) store.saveLater();
+          else await store.save().catch(() => {});
         }
         throw err;
       }
@@ -444,11 +453,13 @@ export function createTracker({ store, net, media, log = console, betweenAccount
   function refreshAll({ onlyDue = false, full = false } = {}) {
     if (running) return running;
     running = (async () => {
+      batching = true;
       const hours = store.settings.autoRefreshHours;
       const ids = withTwitchCap(store.listAccounts().filter((a) => !onlyDue || !hours || isDue(a, hours))).map((a) => a.id);
       const result = { ok: 0, failed: 0, errors: [] };
       for (let i = 0; i < ids.length; i++) {
         if (i > 0) await sleep(betweenAccountsMs);
+        await untilQuiet(); // phone: not while a finger is on the screen
         if (store.getAccount(ids[i])?.platform === 'twitch') twitchReads.push(Date.now());
         try {
           if (await refreshAccount(ids[i], { full })) result.ok++;
@@ -463,6 +474,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       const vids = store.watchList().filter((w) => !onlyDue || watchDueAt(w, now) <= now + 60000).map((w) => w.id);
       for (const id of vids) {
         if (ids.length || vids.indexOf(id) > 0) await sleep(betweenAccountsMs);
+        await untilQuiet();
         try {
           await refreshVideo(id);
         } catch (err) {
@@ -477,6 +489,7 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       return result;
     })().finally(() => {
       running = null;
+      batching = false;
     });
     return running;
   }

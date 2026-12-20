@@ -2,6 +2,7 @@
 import { readFile, writeFile, rename, mkdir, copyFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { compareTitles, rateBefore, MAX_CHANGES } from '../public/lib/changes.js';
+import { untilQuiet } from './idle.js';
 
 export const DEFAULT_SETTINGS = { autoRefreshHours: 6, tiktokDetailed: true, keepDays: 0, recapHour: 20, checkUpdates: true };
 /** Hour of the evening recap; 0 = no recap. */
@@ -709,7 +710,11 @@ export async function openStore(dir, { read = readFile, copy = copyFile, retryMs
   function saveLater(ms = 10000) {
     revision++;
     if (laterTimer) return;
-    laterTimer = setTimeout(() => persist().catch(() => {}), ms);
+    // phone: writing the whole file would stop a finger that is scrolling, so wait for it to lift
+    const mine = (laterTimer = setTimeout(async () => {
+      await untilQuiet();
+      if (laterTimer === mine) await persist().catch(() => {}); // flush() may have written it meanwhile
+    }, ms));
     laterTimer.unref?.();
   }
   /** Write any pending change (used when the app stops). */

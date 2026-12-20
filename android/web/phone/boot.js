@@ -39,6 +39,11 @@ const phoneBackup = {
     if (error) throw new Error(error);
   },
   list: async () => JSON.parse(window.Native?.backupList?.() || '[]'),
+  // { file name: "size:date" } in one query, so that a file nobody touched is not downloaded again
+  stamps: async () => {
+    const json = window.Native?.backupStamps?.();
+    return json ? JSON.parse(json) : null;
+  },
   read: async (name) => {
     const base64 = window.Native?.backupRead?.(name);
     if (base64 == null) return null;

@@ -108,8 +108,15 @@ export async function createBackup({ dataDir, store, target, log = console, now 
   let persisting = Promise.resolve();
   const persist = () => (persisting = persisting.then(() => writeFile(file, JSON.stringify({ ...config, ...share }), 'utf8')).catch((err) => log.warn?.(err)));
   let syncedRevision = null;
+  /**
+   * Other devices' files already merged, by "size and date" (target.stamps): a file that still has the
+   * same stamp is not read again. On the phone reading one means a transfer through Android's file
+   * access on the thread of the screen, every 30 s. Kept in memory: the first exchange reads them.
+   */
+  const seen = new Map();
   /** Another folder: nothing there has been read or written yet. */
   function forgetFolder() {
+    seen.clear();
     Object.assign(share, { hashes: {}, ownHash: '', lastImportAt: null, added: 0, syncError: null });
     syncedRevision = null;
   }
@@ -196,10 +203,15 @@ export async function createBackup({ dataDir, store, target, log = console, now 
       if (!target.list || !target.read) throw new Error(UNAVAILABLE);
       share.device ||= randomBytes(8).toString('hex');
       const own = `stats-privees-sync-${share.device}.json`;
-      const names = await target.list(config);
+      // one query gives the names and their stamps; without stamps (the PC) every file is read
+      const stamps = target.stamps ? await target.stamps(config) : null;
+      const names = stamps ? Object.keys(stamps) : await target.list(config);
       for (const known of [...unreadable.keys()]) if (!names.includes(known)) unreadable.delete(known);
+      for (const name of [...seen.keys()]) if (!names.includes(name)) seen.delete(name);
       for (const name of names) {
         if (name === own || !SYNC_NAME.test(name)) continue;
+        const stamp = typeof stamps?.[name] === 'string' && stamps[name] ? `${VERSION}|${stamps[name]}` : null;
+        if (stamp && seen.get(name) === stamp) continue;
         try {
           const text = await target.read(name, config);
           if (typeof text !== 'string') {
@@ -208,7 +220,10 @@ export async function createBackup({ dataDir, store, target, log = console, now 
           }
           unreadable.delete(name);
           const hash = await digest(`${VERSION}\n${text}`); // read again after an update of the app
-          if (share.hashes[name] === hash) continue;
+          if (share.hashes[name] === hash) {
+            if (stamp) seen.set(name, stamp);
+            continue;
+          }
           const data = JSON.parse(text); // half downloaded: throws, tried again next time
           if (!data || !Array.isArray(data.accounts)) continue;
           // A device that has not written for longer than deletions are remembered: what it still holds
@@ -216,6 +231,7 @@ export async function createBackup({ dataDir, store, target, log = console, now 
           const writtenAt = Date.parse(data.sync?.at);
           if (Number.isFinite(writtenAt) && now() - writtenAt > DELETED_MS) {
             share.hashes[name] = hash;
+            if (stamp) seen.set(name, stamp);
             continue;
           }
           if (!copied && store.wouldRemove(data)) {
@@ -231,6 +247,7 @@ export async function createBackup({ dataDir, store, target, log = console, now 
             await store.save();
           }
           share.hashes[name] = hash;
+          if (stamp) seen.set(name, stamp);
           imported = true;
         } catch (err) {
           log.warn?.(`[sync] ${name} : ${err.message}`);
@@ -244,9 +261,11 @@ export async function createBackup({ dataDir, store, target, log = console, now 
       if (revision !== syncedRevision || missing) {
         if (!target.writeFile) throw new Error(UNAVAILABLE);
         const data = store.syncData();
-        const hash = await digest(JSON.stringify(data));
+        const text = JSON.stringify(data); // once: it is long, and on the phone it is slow
+        const hash = await digest(text);
         if (hash !== share.ownHash || missing) {
-          await target.writeFile(own, JSON.stringify({ ...data, sync: { device: share.device, at: new Date(now()).toISOString() } }), config);
+          const sync = JSON.stringify({ device: share.device, at: new Date(now()).toISOString() });
+          await target.writeFile(own, `${text.slice(0, -1)},"sync":${sync}}`, config);
           share.ownHash = hash;
         }
         syncedRevision = revision;
