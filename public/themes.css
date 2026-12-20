@@ -1210,3 +1210,12 @@
 .input.backup-dir {
   flex: 1 1 220px;
 }
+/* Small screens: no glass blur and no fixed gradient background. Both are repainted on the screen thread during scroll and freeze Android WebViews. */
+@media (max-width: 900px) {
+  :root[data-skin="verre"] :is(.sidebar, .panel, .board, .acc-card, .strip) {
+    backdrop-filter: none;
+  }
+  :root[data-skin="verre"] body {
+    background-attachment: scroll;
+  }
+}

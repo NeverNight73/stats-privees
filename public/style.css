@@ -414,8 +414,7 @@ p {
 }
 @keyframes tally {
   50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--rec) 0%, transparent);
-    opacity: 0.55;
+    opacity: 0.45;
   }
 }
 .tally-text {
@@ -2481,8 +2480,8 @@ dialog .muted {
     padding: 10px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--rule);
-    background: color-mix(in srgb, var(--paper) 92%, transparent);
-    backdrop-filter: blur(10px);
+    /* No backdrop blur here: re-blurring the page under a sticky bar on every scroll frame freezes Android WebViews. */
+    background: var(--paper);
     overflow: visible;
   }
   .brand-sub,

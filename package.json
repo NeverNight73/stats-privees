@@ -1,6 +1,6 @@
 {
   "name": "stats-privees",
-  "version": "1.10.2",
+  "version": "1.10.3",
   "description": "Statistiques YouTube et TikTok en local, sans clÃ© API.",
   "private": true,
   "type": "module",
