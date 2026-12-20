@@ -10,7 +10,8 @@ import { openStore } from '../src/store.js';
 import { createBackup, folderTarget } from '../src/backup.js';
 import { createTracker } from '../src/tracker.js';
 import { createMedia } from '../src/media.js';
-import { JPEG, silentLog } from './helpers.js';
+import { createApp } from '../server.js';
+import { JPEG, silentLog, fakeNet, ttProfileHtml, ttEmbedHtml } from './helpers.js';
 
 const DAY = 86400000;
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -152,6 +153,29 @@ test('un compte en erreur pendant « Tout actualiser » n’écrit pas la base n
   assert.equal(saves, 1);
   assert.ok(store.listAccounts().every((a) => a.lastError), 'l’erreur est gardée');
   tracker.stop();
+});
+
+test('les chiffres d’un compte sont gardés en mémoire, mais un nouveau relevé les remplace aussitôt', async () => {
+  const state = { followers: '990' };
+  const net = fakeNet([
+    ['https://www.tiktok.com/@moncompte?lang=en', () => ttProfileHtml({ statsV2: { followerCount: state.followers, followingCount: '1', heartCount: '5', videoCount: '3' } })],
+    ['https://www.tiktok.com/embed/@moncompte', ttEmbedHtml([])],
+  ]);
+  const app = await createApp({ dataDir: await mkdtemp(path.join(os.tmpdir(), 'sp-sum-')), net, autoSchedule: false, log: silentLog, trackerOptions: { betweenAccountsMs: 0, tiktokDelayMs: 0 } });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const call = async (m, p, b) => (await fetch(base + p, { method: m, headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined })).json();
+  const acc = await call('POST', '/api/accounts', { platform: 'tiktok', input: '@moncompte' });
+  const latest = async () => (await call('GET', '/api/accounts'))[0].summary.latest.followers;
+  assert.equal(await latest(), 990);
+  assert.equal(await latest(), 990, 'deuxième demande : même chiffre');
+  state.followers = '1004';
+  await call('POST', `/api/accounts/${acc.id}/refresh`);
+  assert.equal(await latest(), 1004, 'le relevé change les chiffres tout de suite');
+  assert.equal((await call('GET', `/api/accounts/${acc.id}`)).account.summary.latest.followers, 1004);
+  await call('PUT', `/api/accounts/${acc.id}/goal`, { target: 5000 });
+  assert.equal((await call('GET', '/api/accounts'))[0].goal.target, 5000);
+  await app.close();
 });
 
 async function device(root, shared, name, stamps) {

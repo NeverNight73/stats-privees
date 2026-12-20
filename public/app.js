@@ -1225,20 +1225,27 @@ function insightsHtml(a, videos) {
   </section>`;
 }
 
+/** The 150 rows of the history (about 1 500 elements): built only once the panel is opened. */
+function historyRowsHtml(a, snaps) {
+  const reach = M.reachField(a.platform);
+  return snaps
+    .slice(-150)
+    .reverse()
+    .map(
+      (s) => `<tr><td>${F.dateTime(s.t)}</td><td class="num">${s.followersApprox ? '≈' : ''}${F.full(s.followers)}</td>${reach ? `<td class="num">${F.full(s[reach])}</td><td class="num">${F.full(s.videos)}</td>` : ''}<td>${s.source === 'manual' ? `<span class="tag">${tr('Manuel')}</span>` : `<span class="muted">${tr('Automatique')}</span>`}</td>
+          <td class="num"><button type="button" class="btn ghost small danger" data-del-snap="${F.esc(s.t)}" aria-label="${tr('Supprimer le relevé du {date}', { date: F.esc(F.dateTime(s.t)) })}">${icon('trash', 14)}${tr('Supprimer')}</button></td></tr>`,
+    )
+    .join('');
+}
+
 function historyHtml(a, snaps) {
   const reach = M.reachField(a.platform);
-  const recent = snaps.slice(-150).reverse();
   return `<details class="panel" id="history">
     <summary>${tr('Historique des relevés ({n})', { n: snaps.length })}</summary>
     <p class="panel-note">${tr('Les 150 derniers relevés. L’export CSV contient tout l’historique.')}</p>
     <div class="table-wrap"><table>
       <thead><tr><th scope="col">Date</th><th scope="col" class="num">${tr('Abonnés')}</th>${reach ? `<th scope="col" class="num">${PLATFORM[a.platform].reach}</th><th scope="col" class="num">${tr('Vidéos')}</th>` : ''}<th scope="col">Source</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody>${recent
-        .map(
-          (s) => `<tr><td>${F.dateTime(s.t)}</td><td class="num">${s.followersApprox ? '≈' : ''}${F.full(s.followers)}</td>${reach ? `<td class="num">${F.full(s[reach])}</td><td class="num">${F.full(s.videos)}</td>` : ''}<td>${s.source === 'manual' ? `<span class="tag">${tr('Manuel')}</span>` : `<span class="muted">${tr('Automatique')}</span>`}</td>
-          <td class="num"><button type="button" class="btn ghost small danger" data-del-snap="${F.esc(s.t)}" aria-label="${tr('Supprimer le relevé du {date}', { date: F.esc(F.dateTime(s.t)) })}">${icon('trash', 14)}${tr('Supprimer')}</button></td></tr>`,
-        )
-        .join('')}</tbody>
+      <tbody id="history-rows"></tbody>
     </table></div>
   </details>`;
 }
@@ -1638,20 +1645,28 @@ async function renderAccount(id, token) {
       toast(err.message, 'error');
     }
   });
-  $$('[data-del-snap]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      if (!confirm(tr('Supprimer le relevé du {date} ?', { date: F.dateTime(b.dataset.delSnap) }))) return;
-      try {
-        await api('DELETE', `/api/accounts/${encodeURIComponent(a.id)}/snapshots?t=${encodeURIComponent(b.dataset.delSnap)}`);
-        toast(tr('Relevé supprimé.'));
-        await router();
-        const h = $('#history');
-        if (h) h.open = true;
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    }),
-  );
+  const history = $('#history');
+  const fillHistory = () => {
+    if (history.dataset.filled) return;
+    history.dataset.filled = '1';
+    $('#history-rows').innerHTML = historyRowsHtml(a, snaps);
+  };
+  history.addEventListener('toggle', () => history.open && fillHistory());
+  if (history.open) fillHistory();
+  $('#history-rows').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-snap]');
+    if (!b) return;
+    if (!confirm(tr('Supprimer le relevé du {date} ?', { date: F.dateTime(b.dataset.delSnap) }))) return;
+    try {
+      await api('DELETE', `/api/accounts/${encodeURIComponent(a.id)}/snapshots?t=${encodeURIComponent(b.dataset.delSnap)}`);
+      toast(tr('Relevé supprimé.'));
+      await router();
+      const h = $('#history');
+      if (h) h.open = true;
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
 
   const dlg = $('#manual');
   $('#acc-manual').addEventListener('click', () => {

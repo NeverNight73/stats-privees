@@ -262,11 +262,20 @@ export async function createApp({
     };
   };
 
-  const summarize = (a) => ({
-    ...a,
-    refreshing: tracker.isRefreshing(a.id),
-    summary: accountSummary(a, store.snapshots(a.id), store.videos(a.id)),
-  });
+  // Summaries are recomputed from the whole history: ~40 ms for a few accounts, and every page asks for
+  // them (twice with the sidebar). On the phone that time is taken from the screen, so keep them until the
+  // data changes (`store.revision`) or a minute has passed (the gains depend on the clock).
+  const summaries = new Map();
+  const summarize = (a) => {
+    const now = Date.now();
+    let hit = summaries.get(a.id);
+    if (!hit || hit.revision !== store.revision || hit.account !== a || now - hit.at > 60000) {
+      hit = { revision: store.revision, account: a, at: now, summary: accountSummary(a, store.snapshots(a.id), store.videos(a.id)) };
+      summaries.set(a.id, hit);
+      if (summaries.size > 200) summaries.delete(summaries.keys().next().value);
+    }
+    return { ...a, refreshing: tracker.isRefreshing(a.id), summary: hit.summary };
+  };
 
   /** A followed video without its full history, plus the figures the list needs. */
   function watchSummary(w) {
