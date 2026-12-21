@@ -179,7 +179,7 @@ document.addEventListener(
 );
 
 // ---------- helpers ----------
-/** Android app: the engine runs inside the app (android/web/phone/boot.js), no PC needed. */
+/** Android app: the engine is inside the app (android/web/phone/boot.js), no PC needed. */
 const PHONE = Boolean(window.__localReady);
 const HERE = PHONE ? tr('ce téléphone') : tr('cet ordinateur');
 
@@ -482,9 +482,6 @@ let quietTimer = null;
 for (const type of ['touchstart', 'pointerdown', 'wheel', 'scroll', 'keydown']) {
   window.addEventListener(type, () => (lastTouch = Date.now()), { passive: true, capture: true });
 }
-// The phone engine runs on this same thread: its background work (readings, sync, writes) waits for the
-// finger to lift (src/idle.js).
-if (PHONE) window.__userBusy = () => Date.now() - lastTouch < 3000;
 
 /** Redraw the current page in place, unless the person is in the middle of something. */
 function quietRefresh() {
@@ -2447,10 +2444,8 @@ async function renderCustom(token) {
   $$('[data-mode-pick]').forEach((b) => b.addEventListener('click', () => choose({ theme: b.dataset.modePick })));
   for (const id of ['zoom', 'corners', 'figures']) $(`#${id}`).addEventListener('change', (e) => choose({ [id]: e.target.value }));
   $('#compact').addEventListener('change', (e) => choose({ compact: e.target.checked }));
-  $('#lang').addEventListener('change', async (e) => {
+  $('#lang').addEventListener('change', (e) => {
     choose({ lang: e.target.value });
-    // Android app: write the pending readings before the engine restarts with the page.
-    await window.__statsApp?.store.flush().catch(() => {});
     location.reload();
   });
   $('#reset-look').addEventListener('click', () => {

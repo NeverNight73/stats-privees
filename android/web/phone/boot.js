@@ -1,105 +1,48 @@
-// Phone runtime: starts the same Statistique Réseaux engine as the PC (server.js and src/), inside
-// the Android app. No PC, no network server: the page talks to the engine through local.js,
-// pages are read through the app (net.js), data lives in the app's own files (shims/fs-*.js).
-import './buffer.js';
-import { nativeFetch } from './net.js';
-import { createLocalApi, jsonOf } from './local.js';
-import { createBackgroundRefresh } from './background.js';
+// Android app: the page's way to the engine, which is Java (android/src/.../engine/) and works on its
+// own threads. A request is handed over with Native.engineAsk() and returns at once; Android calls
+// __engineAnswer(id) when the answer is ready, and it is fetched at /__answer (EngineHost.java).
+import { language } from '/lib/i18n.js';
 
-// opened by RefreshJob, without a screen (phone/background.html)
-const hidden = location.pathname === '/phone/background.html';
+const page = Math.random().toString(36).slice(2, 10);
+const waiting = new Map();
+let asked = 0;
 
-window.__STATS_PHONE = true;
-
-const phoneSystem = {
-  info: async () => ({ windows: false, exe: false, autostart: false, tray: false }),
-  setAutostart: async () => {
-    throw Object.assign(new Error('Disponible uniquement sous Windows.'), { status: 400 });
-  },
-  trayPing() {},
-  networks: async () => [],
+window.__engineAnswer = (id) => {
+  waiting.get(id)?.();
+  waiting.delete(id);
 };
 
-// automatic backups and sync go to a folder picked in Android (BackupFolder.java)
-function base64(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
+async function answer(id) {
+  const res = await fetch(`/__answer?id=${id}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Réponse du moteur perdue (${res.status})`);
+  const headers = { 'content-type': res.headers.get('x-type') ?? '' };
+  const disposition = res.headers.get('x-disposition');
+  if (disposition) headers['content-disposition'] = decodeURIComponent(disposition);
+  return { status: Number(res.headers.get('x-status')), headers, body: new Uint8Array(await res.arrayBuffer()) };
 }
-const phoneBackup = {
-  kind: 'android',
-  folder: () => window.Native?.backupFolder?.() ?? '',
-  write: async (text) => {
-    const error = window.Native.backupSave(base64(text));
-    if (error) throw new Error(error);
-  },
-  writeFile: async (name, text) => {
-    const error = window.Native.backupWrite(name, base64(text));
-    if (error) throw new Error(error);
-  },
-  list: async () => JSON.parse(window.Native?.backupList?.() || '[]'),
-  // { file name: "size:date" } in one query, so that a file nobody touched is not downloaded again
-  stamps: async () => {
-    const json = window.Native?.backupStamps?.();
-    return json ? JSON.parse(json) : null;
-  },
-  read: async (name) => {
-    const base64 = window.Native?.backupRead?.(name);
-    if (base64 == null) return null;
-    return new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
-  },
-};
 
-// every newly raised alert becomes an Android notification (Android drops it while they are off)
-async function notifyAlerts(app) {
-  if (!app.tracker.onAlerts || !window.Native?.notify) return;
-  const { translateAlert } = await import('/public/lib/i18n-server.js');
-  app.tracker.onAlerts((alerts) => {
-    for (const alert of alerts) {
-      const { title, body } = translateAlert(alert);
-      window.Native.notify(alert.key, title, body);
-    }
+/** What server.js would answer: { status, headers, body: Uint8Array }. */
+function request(method, url, body) {
+  return new Promise((resolve, reject) => {
+    const id = `${page}-${++asked}`;
+    waiting.set(id, () => answer(id).then(resolve, reject));
+    window.Native.engineAsk(id, method, url, body === undefined ? null : JSON.stringify(body));
   });
 }
 
+window.Native.engineOpen(language());
+
+// app.js knows from this promise, there before it runs, that it is in the Android app
 window.__localReady = (async () => {
-  const [{ createApp }, { createNet }] = await Promise.all([import('/server.js'), import('/src/net.js')]);
-  const app = await createApp({
-    dataDir: '/data',
-    net: createNet({ fetchImpl: nativeFetch, timeoutMs: 25000 }),
-    lanInterfaces: () => [],
-    system: phoneSystem,
-    backupTarget: phoneBackup,
-    autoSchedule: !hidden, // hidden: one reading, then the page is closed
-  });
-  window.__statsApp = app;
-  await notifyAlerts(app);
-  const local = createLocalApi(app.server.handler);
-  const { widgetRows } = await import('/public/lib/widget.js');
-  window.__backgroundRefresh = createBackgroundRefresh({
-    app,
-    accounts: async () => jsonOf(await local.request('GET', '/api/accounts')),
-    widgetRows,
-    native: window.Native,
-  });
-  if (hidden) window.__backgroundRefresh();
-  // Android may kill a hidden app: write the pending readings when leaving it
-  else document.addEventListener('visibilitychange', () => document.hidden && app.store.flush().catch((err) => console.warn(err)));
-  return local;
+  const first = await request('GET', '/api/version'); // opens the database
+  if (first.status !== 200) throw new Error(JSON.parse(new TextDecoder().decode(first.body)).error);
+  return { request };
 })();
 
 window.__localReady.catch((err) => {
-  if (hidden) return window.Native?.backgroundDone?.();
   // Shown instead of an empty screen, so a problem can be reported.
   const box = document.createElement('pre');
   box.style.cssText = 'white-space:pre-wrap;padding:16px;margin:16px;border-radius:12px;background:#3a1414;color:#ffd7d5;font:13px/1.4 monospace';
-  box.textContent = `Statistique Réseaux n’a pas pu démarrer :\n${err?.stack || err}`;
-  // Same language as the app; French if even that module cannot be loaded.
-  import('/lib/i18n.js')
-    .then(({ language }) => {
-      if (language() === 'en') box.textContent = `Statistique Réseaux could not start:\n${err?.stack || err}`;
-    })
-    .catch(() => {});
+  box.textContent = `${language() === 'en' ? 'Statistique Réseaux could not start:' : 'Statistique Réseaux n’a pas pu démarrer :'}\n${err?.message || err}`;
   document.body.prepend(box);
 });

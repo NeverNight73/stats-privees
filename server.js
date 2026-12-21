@@ -11,7 +11,6 @@ import { VERSION } from './public/lib/version.js';
 import { createNet } from './src/net.js';
 import { createMedia } from './src/media.js';
 import { createTracker } from './src/tracker.js';
-import { untilQuiet } from './src/idle.js';
 import { UserError } from './src/util.js';
 import { createSystem } from './src/system.js';
 import { createAuth, readCookie, COOKIE } from './src/auth.js';
@@ -155,7 +154,7 @@ export async function createApp({
   system = createSystem({ exePath: process.env.STATS_EXE || path.join(ROOT, 'StatsPrivees.exe') }),
   lanInterfaces = defaultLanInterfaces,
   onShutdown = () => {},
-  backupTarget = null, // the phone app brings its own (a folder chosen in Android)
+  backupTarget = null, // the tests bring their own
 } = {}) {
   const store = await openStore(dataDir);
   const media = await createMedia(path.join(dataDir, 'media'), net);
@@ -189,8 +188,7 @@ export async function createApp({
   if (autoSchedule) {
     const copy = () => backup.run().catch((err) => log.warn?.(err));
     backupTimers = [setTimeout(copy, 20000), setInterval(copy, 3600000)];
-    // on the phone the exchange reads and writes files on the thread of the screen: not while a finger is on it
-    const share = () => untilQuiet().then(() => sync()).catch((err) => log.warn?.(err));
+    const share = () => sync().catch((err) => log.warn?.(err));
     backupTimers.push(setTimeout(share, 3000), setInterval(share, 30000));
     backupTimers.forEach((t) => t.unref?.());
     tracker.schedule();
@@ -722,6 +720,7 @@ export async function createApp({
     health,
     /** Exchange with the other devices through the shared folder, when switched on. */
     sync,
+    backup,
     /** Call once the main server listens: re-opens Wi-Fi access if it was on. */
     startLan,
     close() {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBackgroundRefresh } from '../android/web/phone/background.js';
+import { createBackgroundRefresh } from './phone-background.js';
 import { widgetRows } from '../public/lib/widget.js';
 
 function setup({ hours = 6, ok = 1, fail = false } = {}) {

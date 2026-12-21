@@ -8,19 +8,14 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
-import android.webkit.ValueCallback;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.util.Log;
 
 /**
  * Readings while the app is closed, so the widgets stay current and alerts can be notified. The
  * widgets ask for it about once an hour; with notifications on, a periodic job does too (not kept
  * across a reboot without RECEIVE_BOOT_COMPLETED: opening the app or a widget sets it again). The
- * engine reads only the accounts that are due (the delay chosen in Réglages). With the app open in
- * memory its own engine does it, otherwise a WebView without a screen does.
- * Everything here runs on the main thread.
+ * engine reads only the accounts that are due (the delay chosen in Réglages); it is the same one as
+ * the open app's (LocalEngine). The callbacks run on the main thread, the reading on its own.
  */
 public class RefreshJob extends JobService {
   private static final int ID = 1;
@@ -30,13 +25,8 @@ public class RefreshJob extends JobService {
   private static RefreshJob running;
 
   private final Handler main = new Handler(Looper.getMainLooper());
-  private final Runnable giveUp = new Runnable() {
-    public void run() {
-      finish();
-    }
-  };
+  private final Runnable giveUp = this::finish;
   private JobParameters params;
-  private WebView web;
 
   static void schedule(Context c) {
     JobScheduler scheduler = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -65,63 +55,21 @@ public class RefreshJob extends JobService {
     params = job;
     running = this;
     main.postDelayed(giveUp, LIMIT_MS);
-    try {
-      MainActivity open = MainActivity.live;
-      if (open != null) {
-        open.web.evaluateJavascript("!!(window.__backgroundRefresh && (window.__backgroundRefresh(), true))", new ValueCallback<String>() {
-          public void onReceiveValue(String started) {
-            if (!"true".equals(started)) finish(); // still starting: it reads what is due by itself
-          }
-        });
-      } else {
-        startHidden();
+    final Context app = getApplicationContext();
+    new Thread(() -> {
+      try {
+        String rows = LocalEngine.get(app).background();
+        if (rows != null) StatsWidget.store(app, rows);
+      } catch (Throwable e) {
+        Log.e("StatsEngine", "background", e); // try again next hour
       }
-    } catch (Exception e) {
-      finish(); // no WebView available right now: try again next hour
-    }
+      main.post(this::finish);
+    }, "stats-background").start();
     return true;
-  }
-
-  private void startHidden() {
-    final EngineHost host = new EngineHost(this);
-    web = new WebView(getApplicationContext());
-    EngineHost.configure(web);
-    web.addJavascriptInterface(host.new Bridge(), "Native");
-    web.setWebViewClient(new WebViewClient() {
-      @Override
-      public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-        return host.intercept(request);
-      }
-
-      @Override
-      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-        return true; // the hidden page never leaves
-      }
-    });
-    web.loadUrl(EngineHost.HOME + "phone/background.html");
-  }
-
-  /** From the page (window.Native.backgroundDone), on any thread. */
-  static void done() {
-    new Handler(Looper.getMainLooper()).post(new Runnable() {
-      public void run() {
-        if (running != null) running.finish();
-      }
-    });
-  }
-
-  /** The app is opening: stop the hidden engine first. */
-  static void release() {
-    if (running != null && running.web != null) running.finish();
   }
 
   private void stop() {
     main.removeCallbacks(giveUp);
-    if (web != null) {
-      web.stopLoading();
-      web.destroy();
-      web = null;
-    }
     if (running == this) running = null;
   }
 

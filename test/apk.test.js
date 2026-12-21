@@ -34,13 +34,11 @@ describe('APK version', () => {
   test('the fingerprint follows the whole app: web pages, engine, phone runtime, icon', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'statsp-apk-'));
     try {
-      for (const d of [['android', 'src', 'x'], ['android', 'web', 'phone'], ['scripts'], ['public'], ['src']]) await mkdir(path.join(dir, ...d), { recursive: true });
+      for (const d of [['android', 'src', 'x'], ['android', 'web', 'phone'], ['scripts'], ['public']]) await mkdir(path.join(dir, ...d), { recursive: true });
       await writeFile(path.join(dir, 'android', 'AndroidManifest.xml'), '<manifest/>');
       await writeFile(path.join(dir, 'android', 'src', 'x', 'A.java'), 'class A {}');
       await writeFile(path.join(dir, 'android', 'web', 'phone', 'boot.js'), '// boot');
       await writeFile(path.join(dir, 'public', 'app.js'), '// app v1');
-      await writeFile(path.join(dir, 'src', 'store.js'), '// store');
-      await writeFile(path.join(dir, 'server.js'), '// server');
       await writeFile(path.join(dir, 'scripts', 'icon.mjs'), '// icon v1');
       const h1 = sourceHash(dir);
       assert.equal(sourceHash(dir), h1, 'stable');
@@ -50,7 +48,7 @@ describe('APK version', () => {
       await writeFile(path.join(dir, 'public', 'app.js'), '// app v2');
       const h3 = sourceHash(dir);
       assert.notEqual(h3, h2, 'a change to the web app = new version');
-      await writeFile(path.join(dir, 'src', 'store.js'), '// store v2');
+      await writeFile(path.join(dir, 'android', 'src', 'x', 'A.java'), 'class A { int v2; }');
       assert.notEqual(sourceHash(dir), h3, 'a change to the engine = new version');
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -117,9 +115,10 @@ describe('APK content', { skip: (!built || !toolsHere) && 'APK or Android tools 
     const { execFileSync } = await import('node:child_process');
     const entries = execFileSync('tar', ['-tf', APK], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
     assert.ok(!entries.some((e) => e.includes('\\')), `no backslash in names: ${entries.find((e) => e.includes('\\'))}`);
-    for (const f of ['assets/web/phone.html', 'assets/web/server.js', 'assets/web/src/store.js', 'assets/web/public/app.js', 'assets/web/phone/boot.js', 'assets/web/phone/background.js', 'assets/web/phone/background.html', 'classes.dex']) {
+    for (const f of ['assets/web/phone.html', 'assets/web/public/app.js', 'assets/web/public/lib/version.js', 'assets/web/phone/boot.js', 'classes.dex']) {
       assert.ok(entries.includes(f), f);
     }
     assert.ok(!entries.some((e) => /signing|\.jks|^data\/|^tools\//.test(e)), 'nothing private');
+    assert.ok(!entries.some((e) => /^assets\/web\/(server\.js|src\/)/.test(e)), 'the engine is the Java one only');
   });
 });

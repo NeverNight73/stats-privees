@@ -21,17 +21,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * Statistique Réseaux on the phone, standalone: the same web app and engine as on the PC
- * (public/, server.js, src/) run inside this WebView, from the APK's assets/web/.
- * This class only provides what a page cannot do by itself:
- *  - serves the app's files at https://statsprivees.app/ (same rules as scripts/phone-web.mjs);
- *  - /__net: reads YouTube/TikTok pages for the engine (a page cannot read other sites);
- *  - window.Native: the app's private files (data/db.json, data/media/) and saving exports.
+ * Statistique Réseaux on the phone, standalone: the same screens as on the PC (public/) run inside
+ * this WebView, from the APK's assets/web/. The engine is Java (engine/, LocalEngine) and works on its
+ * own threads, so that readings, saves and exchanges never hold the screen. Here:
+ *  - the page and its requests to the engine (EngineHost);
+ *  - window.Native: what needs the user (saving a file, choosing a folder, notifications).
  */
 public class MainActivity extends Activity {
-  /** The open app, so that a background reading uses its engine instead of starting a second one. */
-  static MainActivity live;
-
   static final int PICK_FILE = 42;
   static final int SAVE_FILE = 43;
   private static final int PICK_BACKUP_FOLDER = 4711;
@@ -42,6 +38,7 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> fileCallback;
   private byte[] pendingSave;
   private int versionCode = 0;
+  private boolean closed;
 
   @Override
   protected void onCreate(Bundle state) {
@@ -55,9 +52,10 @@ public class MainActivity extends Activity {
     getWindow().setStatusBarColor(Color.parseColor(BG));
     getWindow().setNavigationBarColor(Color.parseColor(BG));
 
-    RefreshJob.release(); // only one engine may write the data at a time
-    live = this;
-    host = new EngineHost(this);
+    LocalEngine.get(this).start(this);
+    host = new EngineHost(this, id -> runOnUiThread(() -> {
+      if (!closed) web.evaluateJavascript("window.__engineAnswer && window.__engineAnswer('" + id + "')", null);
+    }));
     web = new WebView(this);
     setContentView(web);
     EngineHost.configure(web);
@@ -70,12 +68,19 @@ public class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
-    if (live == this) live = null;
-    web.destroy(); // its engine must not go on writing once a background one may start
+    closed = true;
+    LocalEngine.get(this).stop(this);
+    web.destroy();
     super.onDestroy();
   }
 
-  // ---------- the app's files, pages and web relay ----------
+  @Override
+  protected void onStop() {
+    super.onStop();
+    LocalEngine.get(this).flush();
+  }
+
+  // ---------- the app's files and pages ----------
 
   private class Client extends WebViewClient {
     @Override
@@ -92,7 +97,7 @@ public class MainActivity extends Activity {
     }
   }
 
-  // ---------- window.Native: the app's private files ----------
+  // ---------- window.Native ----------
 
   private class Native extends EngineHost.Bridge {
     Native() {

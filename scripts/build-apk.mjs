@@ -1,5 +1,5 @@
-// npm run build:apk — builds apk/StatsPrivees.apk, the standalone Android app: the same web app
-// and engine as on the PC run inside it (no PC needed). No Gradle: aapt2 (resources) + javac +
+// npm run build:apk — builds apk/StatsPrivees.apk, the standalone Android app (no PC needed): the
+// same screens as on the PC, with the engine in Java (android/src/). No Gradle: aapt2 (resources) + javac +
 // d8 (code) + zipalign + apksigner, all from tools\ (Java 17 and the Android build-tools/platform).
 //
 // The version goes up by itself whenever anything inside changes (web app, engine, icon...);
@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { phoneHtml, phoneBackgroundHtml, webFiles } from './phone-web.mjs';
+import { phoneHtml, webFiles } from './phone-web.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PACKAGE = 'fr.statsprivees.app';
@@ -34,6 +34,8 @@ export function findTools(root = ROOT) {
     d8: path.join(bt, 'lib', 'd8.jar'),
     apksigner: path.join(bt, 'lib', 'apksigner.jar'),
     androidJar: path.join(sdk, 'platforms', 'android-35', 'android.jar'),
+    // lets javac compile lambdas against android.jar; d8 then turns them into plain classes
+    lambdaStubs: path.join(bt, 'core-lambda-stubs.jar'),
   };
   const missing = Object.entries(t).filter(([, p]) => !existsSync(p));
   if (missing.length) throw new Error(`Outils Android absents (${missing.map(([k]) => k).join(', ')}) : voir README, « App Android ».`);
@@ -43,8 +45,7 @@ export function findTools(root = ROOT) {
 const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 
 /**
- * Fingerprint of everything that ends up in the APK: a change means a new version. The whole
- * web app and engine are inside, so any change to Statistique Réseaux gives a new APK version.
+ * Fingerprint of everything that ends up in the APK: a change means a new version.
  */
 export function sourceHash(root = ROOT) {
   const files = [
@@ -141,7 +142,7 @@ export async function buildApk({ root = ROOT, out = path.join(root, 'apk') } = {
   const versionFile = path.join(root, 'android', 'version.json');
   const version = nextVersion(readJson(versionFile), sourceHash(root));
 
-  // The web app, the engine and the phone runtime, under assets/web/ (see scripts/phone-web.mjs).
+  // The screens and boot.js, under assets/web/ (see scripts/phone-web.mjs).
   const assets = path.join(build, 'assets');
   for (const [src, dest] of webFiles(root)) {
     const to = path.join(assets, 'web', dest);
@@ -149,8 +150,6 @@ export async function buildApk({ root = ROOT, out = path.join(root, 'apk') } = {
     copyFileSync(src, to);
   }
   writeFileSync(path.join(assets, 'web', 'phone.html'), phoneHtml(readFileSync(path.join(root, 'public', 'index.html'), 'utf8')));
-  mkdirSync(path.join(assets, 'web', 'phone'), { recursive: true });
-  writeFileSync(path.join(assets, 'web', 'phone', 'background.html'), phoneBackgroundHtml());
 
   await writeIcons(res, root);
   const extra = path.join(root, 'android', 'res'); // the home screen widget
@@ -183,7 +182,7 @@ export async function buildApk({ root = ROOT, out = path.join(root, 'apk') } = {
   const classes = path.join(build, 'classes');
   mkdirSync(classes, { recursive: true });
   const sources = walk(path.join(root, 'android', 'src')).filter((f) => f.endsWith('.java'));
-  run(t.javac, ['-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-bootclasspath', t.androidJar, '-d', classes, ...sources]);
+  run(t.javac, ['-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-bootclasspath', t.androidJar, '-classpath', t.lambdaStubs, '-d', classes, ...sources]);
   const dex = path.join(build, 'dex');
   mkdirSync(dex, { recursive: true });
   const classFiles = walk(classes).filter((f) => f.endsWith('.class'));

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { openStore } from '../src/store.js';
 import { createBackup, folderTarget } from '../src/backup.js';
 import { createMedia } from '../src/media.js';
-import { createBackgroundRefresh } from '../android/web/phone/background.js';
+import { createBackgroundRefresh } from './phone-background.js';
 
 const DAY = 86400000;
 const ago = (ms) => new Date(Date.now() - ms).toISOString();

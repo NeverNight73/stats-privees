@@ -1,11 +1,9 @@
-// Phone freezes: the engine shares the thread of the screen, so background work waits for the finger,
-// the database is written once per run, and a sync file nobody touched is not downloaded again.
+// Less work for the same result: the database is written once per run, and a sync file nobody touched is not downloaded again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, stat, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { untilQuiet, userBusy } from '../src/idle.js';
 import { openStore } from '../src/store.js';
 import { createBackup, folderTarget } from '../src/backup.js';
 import { createTracker } from '../src/tracker.js';
@@ -19,57 +17,10 @@ const account = (id) => ({ id, platform: 'youtube', key: id, ref: { kind: 'handl
 const quiet = { warn() {} };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('sans page téléphone, aucune attente', async () => {
-  delete globalThis.__userBusy;
-  assert.equal(userBusy(), false);
-  const t = Date.now();
-  await untilQuiet(5000);
-  assert.ok(Date.now() - t < 100);
-});
-
-test('le doigt sur l’écran retient le travail, puis il reprend ; jamais pour toujours', async () => {
-  let busy = true;
-  globalThis.__userBusy = () => busy;
-  try {
-    const t = Date.now();
-    setTimeout(() => (busy = false), 150);
-    await untilQuiet(5000, 20);
-    assert.ok(Date.now() - t >= 140, 'a attendu');
-    assert.ok(Date.now() - t < 1000);
-    busy = true;
-    const t2 = Date.now();
-    await untilQuiet(120, 20);
-    assert.ok(Date.now() - t2 >= 110 && Date.now() - t2 < 1000, 'abandonne au bout du délai');
-  } finally {
-    delete globalThis.__userBusy;
-  }
-});
-
-test('une écriture différée attend la fin du toucher', async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'sp-later-'));
-  const store = await openStore(dir);
-  let busy = true;
-  globalThis.__userBusy = () => busy;
-  try {
-    store.addAccount(account('youtube-a'));
-    store.saveLater(10);
-    await sleep(120);
-    const file = path.join(dir, 'db.json');
-    const onDisk = async () => JSON.parse(await readFile(file, 'utf8').catch(() => '{"accounts":[]}')).accounts.length;
-    assert.equal(await onDisk(), 0, 'rien n’est écrit pendant le toucher');
-    busy = false;
-    await sleep(800);
-    assert.equal(await onDisk(), 1, 'écrit dès que le doigt est levé');
-  } finally {
-    delete globalThis.__userBusy;
-  }
-});
-
 test('flush écrit tout de suite, sans attendre, et une seule fois', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sp-flush-'));
   const store = await openStore(dir);
-  globalThis.__userBusy = () => true;
-  try {
+  {
     store.addAccount(account('youtube-a'));
     store.saveLater(10);
     await sleep(40);
@@ -79,8 +30,6 @@ test('flush écrit tout de suite, sans attendre, et une seule fois', async () =>
     const first = (await stat(file)).mtimeMs;
     await sleep(60);
     assert.equal((await stat(file)).mtimeMs, first, 'pas de seconde écriture');
-  } finally {
-    delete globalThis.__userBusy;
   }
 });
 

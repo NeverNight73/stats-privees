@@ -6,9 +6,15 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
+import fr.statsprivees.app.engine.Backup;
+
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Automatic backup into a folder the user picked in Android. Two files: the last backup and the one
@@ -19,11 +25,61 @@ final class BackupFolder {
   private static final String CURRENT = "stats-privees-auto.json";
   private static final String PREVIOUS = "stats-privees-auto-precedente.json";
 
-  /** Sync files of the devices (src/backup.js): the only names list, read and write accept. */
-  private static final String SYNC_NAME = "stats-privees-sync-[^/\\\\]*\\.json";
+  private static final String NO_ACCESS = "Choisis d’abord un dossier (l’accès à l’ancien n’est plus possible).";
+  private static final String REFUSED = "Écriture impossible dans ce dossier.";
   private static final int MAX_SYNC_BYTES = 64 * 1024 * 1024;
 
   private BackupFolder() {}
+
+  /** The folder as the engine sees it. Its threads only: a cloud folder can be slow. */
+  static final class Target implements Backup.Target {
+    private final Context context;
+
+    Target(Context context) {
+      this.context = context;
+    }
+
+    @Override
+    public String kind() {
+      return "android";
+    }
+
+    @Override
+    public String folder() {
+      return name(context);
+    }
+
+    @Override
+    public void save(byte[] text) throws IOException {
+      BackupFolder.save(context, text);
+    }
+
+    @Override
+    public Map<String, String> stamps() throws IOException {
+      return BackupFolder.stamps(context);
+    }
+
+    @Override
+    public String read(String name) {
+      return BackupFolder.read(context, name);
+    }
+
+    @Override
+    public void write(String name, byte[] text) throws IOException {
+      BackupFolder.write(context, name, text);
+    }
+  }
+
+  private static boolean isSync(String name) {
+    return name != null && Backup.SYNC_NAME.matcher(name).matches();
+  }
+
+  /** The picked folder, or the reason it cannot be used. */
+  private static Uri needed(Context c) throws IOException {
+    Uri tree = tree(c);
+    if (tree == null) throw new IOException(NO_ACCESS);
+    return tree;
+  }
 
   /** Keep access to the picked folder across restarts. */
   static void remember(Context c, Uri tree) {
@@ -87,10 +143,8 @@ final class BackupFolder {
     }
   }
 
-  /** "" when written, otherwise the message to show. */
-  static String save(Context c, byte[] bytes) {
-    Uri tree = tree(c);
-    if (tree == null) return "Choisis d’abord un dossier (l’accès à l’ancien n’est plus possible).";
+  private static void save(Context c, byte[] bytes) throws IOException {
+    Uri tree = needed(c);
     try {
       Uri current = find(c, tree, CURRENT);
       if (current != null) {
@@ -102,58 +156,36 @@ final class BackupFolder {
         if (old.size() > 0) write(c, tree, PREVIOUS, old.toByteArray());
       }
       write(c, tree, CURRENT, bytes);
-      return "";
     } catch (Exception e) {
-      return "Écriture impossible dans ce dossier.";
+      throw new IOException(REFUSED, e);
     }
-  }
-
-  /** Names of the sync files in the folder, as a JSON array ("[]" when the folder cannot be read). */
-  static String list(Context c) {
-    org.json.JSONArray names = new org.json.JSONArray();
-    Uri tree = tree(c);
-    if (tree == null) return names.toString();
-    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
-    try (Cursor q = c.getContentResolver().query(children, columns, null, null, null)) {
-      while (q != null && q.moveToNext()) {
-        String name = q.getString(0);
-        if (name != null && name.matches(SYNC_NAME)) names.put(name);
-      }
-    } catch (Exception e) {
-      return "[]";
-    }
-    return names.toString();
   }
 
   /**
-   * The sync files of the folder with their "size:date", as a JSON object, in one query and without
-   * reading any file (null when the folder cannot be read). A file the folder gives no size or date
-   * for gets null: the engine then reads it every time.
+   * The sync files of the folder with their "size:date", in one query and without reading any file. A
+   * file the folder gives no size or date for gets null: the engine then reads it every time.
    */
-  static String stamps(Context c) {
-    Uri tree = tree(c);
-    if (tree == null) return null;
+  private static Map<String, String> stamps(Context c) throws IOException {
+    Uri tree = needed(c);
     Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
     String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED};
-    org.json.JSONObject out = new org.json.JSONObject();
+    Map<String, String> out = new LinkedHashMap<>();
     try (Cursor q = c.getContentResolver().query(children, columns, null, null, null)) {
-      while (q != null && q.moveToNext()) {
+      if (q == null) throw new IOException("null");
+      while (q.moveToNext()) {
         String name = q.getString(0);
-        if (name == null || !name.matches(SYNC_NAME)) continue;
-        if (q.isNull(1) || q.isNull(2)) out.put(name, org.json.JSONObject.NULL);
-        else out.put(name, q.getLong(1) + ":" + q.getLong(2));
+        if (isSync(name)) out.put(name, q.isNull(1) || q.isNull(2) ? null : q.getLong(1) + ":" + q.getLong(2));
       }
     } catch (Exception e) {
-      return null;
+      throw new IOException("Le dossier de sauvegarde est introuvable.", e);
     }
-    return out.toString();
+    return out;
   }
 
-  /** A sync file in base64, or null (not a sync file, too big, or not readable now). */
-  static String read(Context c, String name) {
+  /** Text of a sync file, or null (not a sync file, too big, or not readable now). */
+  private static String read(Context c, String name) {
     Uri tree = tree(c);
-    if (tree == null || name == null || !name.matches(SYNC_NAME)) return null;
+    if (tree == null || !isSync(name)) return null;
     try {
       Uri file = find(c, tree, name);
       if (file == null) return null;
@@ -165,22 +197,20 @@ final class BackupFolder {
           if (bytes.size() > MAX_SYNC_BYTES) return null;
         }
       }
-      return android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP);
+      return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     } catch (Exception | OutOfMemoryError e) {
       return null;
     }
   }
 
-  /** Writes this device's sync file. "" when written, otherwise the message to show. */
-  static String write(Context c, String name, byte[] bytes) {
-    Uri tree = tree(c);
-    if (tree == null) return "Choisis d’abord un dossier (l’accès à l’ancien n’est plus possible).";
-    if (name == null || !name.matches(SYNC_NAME)) return "Écriture impossible dans ce dossier.";
+  /** Writes this device's sync file. */
+  private static void write(Context c, String name, byte[] bytes) throws IOException {
+    Uri tree = needed(c);
+    if (!isSync(name)) throw new IOException(REFUSED);
     try {
       write(c, tree, name, bytes);
-      return "";
     } catch (Exception e) {
-      return "Écriture impossible dans ce dossier.";
+      throw new IOException(REFUSED, e);
     }
   }
 }

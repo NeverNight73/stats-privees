@@ -8,7 +8,6 @@ import { detectAlerts, crossedMilestone, dailyRecap, ideaReminders, liveAlert, g
 import { parseVideoInput, fetchVideo } from './watch.js';
 import { lastWith, followersOnly } from '../public/lib/metrics.js';
 import { imageHash } from './media.js';
-import { untilQuiet } from './idle.js';
 
 const MIN = 60000;
 const DAY = 86400000;
@@ -459,7 +458,6 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       const result = { ok: 0, failed: 0, errors: [] };
       for (let i = 0; i < ids.length; i++) {
         if (i > 0) await sleep(betweenAccountsMs);
-        await untilQuiet(); // phone: not while a finger is on the screen
         if (store.getAccount(ids[i])?.platform === 'twitch') twitchReads.push(Date.now());
         try {
           if (await refreshAccount(ids[i], { full })) result.ok++;
@@ -474,7 +472,6 @@ export function createTracker({ store, net, media, log = console, betweenAccount
       const vids = store.watchList().filter((w) => !onlyDue || watchDueAt(w, now) <= now + 60000).map((w) => w.id);
       for (const id of vids) {
         if (ids.length || vids.indexOf(id) > 0) await sleep(betweenAccountsMs);
-        await untilQuiet();
         try {
           await refreshVideo(id);
         } catch (err) {

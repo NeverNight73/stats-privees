@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Statistique Réseaux for Android, standalone: the same web app and engine as on the PC run
-     inside the app (assets/web/, see scripts/phone-web.mjs); data stays on the phone.
+<!-- Statistique Réseaux for Android, standalone: the same screens as on the PC run inside the app
+     (assets/web/, see scripts/phone-web.mjs), with the engine in Java; data stays on the phone.
      Built by npm run build:apk; the version goes up by itself when anything changes. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.statsprivees.app">
   <uses-permission android:name="android.permission.INTERNET" />
