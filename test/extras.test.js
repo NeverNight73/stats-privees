@@ -7,7 +7,7 @@ import path from 'node:path';
 import { accountRecords, dayGains } from '../public/lib/records.js';
 import { detectAlerts, dailyRecap, ideaReminders } from '../src/alerts.js';
 import { openStore } from '../src/store.js';
-import { widgetRows } from '../public/lib/widget.js';
+import { widgetRows } from './widget-rows.js';
 import { accountSummary } from '../public/lib/metrics.js';
 
 const HOUR = 3600000;

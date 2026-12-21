@@ -20,6 +20,8 @@ import android.util.Log;
 public class RefreshJob extends JobService {
   private static final int ID = 1;
   private static final int PERIODIC_ID = 2;
+  /** Asked by the arrow of a widget: at once, every account. */
+  private static final int NOW_ID = 3;
   private static final long PERIOD_MS = 60 * 60 * 1000;
   private static final long LIMIT_MS = 5 * 60 * 1000;
   private static RefreshJob running;
@@ -37,6 +39,20 @@ public class RefreshJob extends JobService {
         .build());
   }
 
+  static void now(Context c) {
+    JobScheduler scheduler = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    ComponentName service = new ComponentName(c, RefreshJob.class);
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+      try {
+        // Android may refuse when too much was asked that way today: the ordinary way below
+        if (scheduler.schedule(new JobInfo.Builder(NOW_ID, service).setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return;
+      } catch (RuntimeException e) {
+        Log.w("StatsEngine", e);
+      }
+    }
+    scheduler.schedule(new JobInfo.Builder(NOW_ID, service).setOverrideDeadline(0).build());
+  }
+
   /** About hourly while notifications are on, so they work without a widget; cancelled otherwise. */
   static void periodic(Context c) {
     JobScheduler scheduler = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -51,18 +67,23 @@ public class RefreshJob extends JobService {
 
   @Override
   public boolean onStartJob(JobParameters job) {
-    if (running != null) return false; // both jobs share this service: one reading at a time
+    boolean asked = job.getJobId() == NOW_ID;
+    if (running != null) { // the jobs share this service: one reading at a time
+      if (asked) main.post(() -> jobFinished(job, true)); // a little later
+      return asked;
+    }
     params = job;
     running = this;
     main.postDelayed(giveUp, LIMIT_MS);
     final Context app = getApplicationContext();
     new Thread(() -> {
       try {
-        String rows = LocalEngine.get(app).background();
+        String rows = LocalEngine.get(app).background(asked);
         if (rows != null) StatsWidget.store(app, rows);
       } catch (Throwable e) {
         Log.e("StatsEngine", "background", e); // try again next hour
       }
+      if (asked) StatsWidget.refreshed(app);
       main.post(this::finish);
     }, "stats-background").start();
     return true;

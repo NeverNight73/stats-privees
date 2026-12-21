@@ -155,7 +155,7 @@ public final class EngineCheck {
         continue;
       }
       Object widget = null;
-      if (Boolean.TRUE.equals(req.get("background"))) widget = engine.backgroundRefresh();
+      if (Boolean.TRUE.equals(req.get("background"))) widget = engine.backgroundRefresh(false);
       if (Boolean.TRUE.equals(req.get("sync"))) engine.backup.sync();
       if (Boolean.TRUE.equals(req.get("backup"))) engine.backup.run(false);
       if (req.get("url") == null) {

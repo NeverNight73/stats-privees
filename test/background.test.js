@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBackgroundRefresh } from './phone-background.js';
-import { widgetRows } from '../public/lib/widget.js';
+import { widgetRows } from './widget-rows.js';
 
 function setup({ hours = 6, ok = 1, fail = false } = {}) {
   const calls = [];

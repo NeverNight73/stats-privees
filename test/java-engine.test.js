@@ -15,7 +15,7 @@ import { FetchError } from '../src/net.js';
 import { JPEG, silentLog, ttEmbedHtml, ttId, ttProfileHtml, ttVideoHtml, ytAboutHtml, ytRss } from './helpers.js';
 import { VERSION } from '../public/lib/version.js';
 import { createBackgroundRefresh } from './phone-background.js';
-import { widgetRows } from '../public/lib/widget.js';
+import { widgetDays, widgetRows } from './widget-rows.js';
 import { translateAlert } from '../public/lib/i18n-server.js';
 import { setLanguage } from '../public/lib/i18n.js';
 
@@ -246,7 +246,7 @@ async function runJs(dir, list) {
     const notified = [];
     app.tracker.onAlerts((alerts) => notified.push(...alerts.map(notification)));
     let widget = null;
-    const background = createBackgroundRefresh({ app, accounts: async () => JSON.parse(new TextDecoder().decode((await local.request('GET', '/api/accounts')).body)), widgetRows, native: { setWidget: (json) => (widget = json) } });
+    const background = createBackgroundRefresh({ app, accounts: async () => JSON.parse(new TextDecoder().decode((await local.request('GET', '/api/accounts')).body)), widgetRows: (list) => widgetRows(list, (a) => widgetDays(app.store.snapshots(a.id), Date.now())), native: { setWidget: (json) => (widget = json) } });
     for (const r of list) {
       if (r.at) mock.timers.setTime(r.at);
       if (r.net) net.table = r.net;

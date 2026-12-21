@@ -108,16 +108,17 @@ public final class Engine implements Api.Readings {
   /**
    * One reading for the widgets and notifications while the app is closed (background.js): reads what is
    * due, exchanges with the other devices, checks the reminders of the day. Blocks; no timer needed.
-   * @return the rows of the widgets as JSON, or null when nothing is new: they keep their reading time
+   * @param all every account, even those read recently (the button of a widget)
+   * @return the rows of the widgets as JSON, or null when nothing is new
    */
-  public String backgroundRefresh() {
+  public String backgroundRefresh(boolean all) {
     try {
       boolean readings;
       synchronized (store) {
         readings = Js.truthy(store.settings().get("autoRefreshHours"));
       }
       // 0: automatic readings switched off; the folder sync and the day's reminders still run
-      Map<String, Object> result = readings ? tracker.refreshAll(true, false) : null;
+      Map<String, Object> result = all || readings ? tracker.refreshAll(!all, false) : null;
       Map<String, Object> synced = backup.sync(); // a folder out of reach is in its error, not thrown
       tracker.checkDaily();
       synchronized (store) {
@@ -133,7 +134,21 @@ public final class Engine implements Api.Readings {
   /** Rows of the widgets as JSON, from the database as it is. */
   public String widgetRows() {
     synchronized (store) {
-      return Json.stringify(Widgets.rows(api.accounts()));
+      double now = Js.now();
+      return Json.stringify(Widgets.rows(api.accounts(), id -> Widgets.days(store.snapshots(id), now, Widgets.DAYS)));
+    }
+  }
+
+  /** What the widgets were last drawn from: the data's revision and the day. */
+  private String widgetState;
+
+  /** widgetRows(), or null when neither the data nor the day changed since the last call. */
+  public String newWidgetRows() {
+    synchronized (store) {
+      String state = store.revision() + " " + Metrics.dayKey((double) Js.now());
+      if (state.equals(widgetState)) return null;
+      widgetState = state;
+      return widgetRows();
     }
   }
 

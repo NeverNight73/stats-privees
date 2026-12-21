@@ -837,6 +837,8 @@ export default {
   "Dernier import le {date}": "Last import on {date}",
   "Aucun import pour l’instant": "No import yet",
   "Notifications Android": "Android notifications",
+  "Compteur, liste ou total sur l’écran d’accueil, en 15 styles. Ils prennent les couleurs du thème de l’app.": "Counter, list or total on the home screen, in 15 styles. They take the colours of the app’s theme.",
+  "Choisir les styles": "Choose the styles",
   "Les alertes arrivent même quand l’app est fermée. Android peut les retarder, parfois de plusieurs heures, surtout pour économiser la batterie.": "Alerts arrive even when the app is closed. Android may delay them, sometimes by several hours, mostly to save battery.",
   "Android refuse les notifications : autorise-les dans les réglages du téléphone, à la page de Statistique Réseaux.": "Android is blocking notifications: allow them in the phone settings, on the Statistique Réseaux page.",
   "Ouvrir sur Bluesky": "Open on Bluesky",

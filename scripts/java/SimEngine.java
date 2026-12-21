@@ -110,7 +110,7 @@ public final class SimEngine {
       if (r.headers.get("content-disposition") != null) x.getResponseHeaders().set("x-disposition", URLEncoder.encode(r.headers.get("content-disposition"), "UTF-8").replace("+", "%20"));
       send(x, 200, r.body == null ? "" : r.body);
     });
-    server.createContext("/background", x -> send(x, 200, Js.string(engine.backgroundRefresh())));
+    server.createContext("/background", x -> send(x, 200, Js.string(engine.backgroundRefresh(false))));
     server.createContext("/language", x -> {
       AlertText.language = query(x, "l");
       send(x, 200, "ok");

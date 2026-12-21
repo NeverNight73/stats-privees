@@ -17,6 +17,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -63,7 +65,21 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Native(), "Native");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
-    web.loadUrl(EngineHost.HOME);
+    String account = state == null ? account(getIntent()) : null;
+    web.loadUrl(EngineHost.HOME + (account == null ? "" : "#/compte/" + Uri.encode(account)));
+  }
+
+  /** Account touched on a widget (StatsWidget); null for an ordinary start, or a return from the recent apps. */
+  private static String account(Intent i) {
+    Uri u = i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : i.getData();
+    return u != null && "statsprivees".equals(u.getScheme()) && "compte".equals(u.getHost()) ? u.getLastPathSegment() : null;
+  }
+
+  @Override
+  protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    String account = account(i);
+    if (account != null) web.evaluateJavascript("location.hash = '#/compte/' + encodeURIComponent(" + JSONObject.quote(account) + ")", null);
   }
 
   @Override
@@ -152,6 +168,12 @@ public class MainActivity extends Activity {
     @JavascriptInterface
     public void setNotifications(boolean on) {
       Notifier.set(MainActivity.this, on);
+    }
+
+    /** The widgets in place and their styles (WidgetConfig). */
+    @JavascriptInterface
+    public void widgetSettings() {
+      runOnUiThread(() -> startActivity(new Intent(MainActivity.this, WidgetConfig.class)));
     }
 
     @JavascriptInterface

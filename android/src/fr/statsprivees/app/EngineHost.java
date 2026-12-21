@@ -133,10 +133,16 @@ class EngineHost {
       });
     }
 
-    /** Followers shown by the home screen widget (StatsWidget). */
+    /** The home screen widgets are drawn again when the figures have changed. */
     @JavascriptInterface
-    public void setWidget(String json) {
-      if (json != null && json.length() < 20000) StatsWidget.store(context, json);
+    public void updateWidgets() {
+      engine.widgets();
+    }
+
+    /** Colours of the theme for the widgets: {mode, light: {name: colour}, dark: {…}} (WidgetArt). */
+    @JavascriptInterface
+    public void setWidgetTheme(String json) {
+      if (json != null && json.length() < 4000) StatsWidget.theme(context, json);
     }
 
     @JavascriptInterface

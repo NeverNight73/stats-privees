@@ -207,6 +207,12 @@ public final class Metrics {
     return d[0] + "-" + pad2(d[1] + 1) + "-" + pad2(d[2]);
   }
 
+  /** Midday of the local day of `t`: whole days added to it stay on the right date when the clocks change. */
+  static double noon(double t) {
+    long[] d = local(t);
+    return t - (d[3] * 3600 + d[4] * 60 + d[5]) * 1000.0 + DAY / 2.0;
+  }
+
   /** Last value of each calendar day (local time): [{day, t, value}]. */
   public static List<Object> dailySeries(List<Object> snaps, String field) {
     Map<String, Object> map = new LinkedHashMap<>();

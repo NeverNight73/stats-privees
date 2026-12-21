@@ -7,7 +7,6 @@ import { lineChart, columnChart, sparkline } from './lib/charts.js';
 import { icon } from './lib/icons.js';
 import { growthPanelsHtml, noteEffectHtml, recordsPanelHtml } from './lib/growth-ui.js';
 import { ideasHtml } from './lib/ideas-ui.js';
-import { widgetRows } from './lib/widget.js';
 import { installSearch, openSearch } from './lib/search-ui.js';
 import { startScreen } from './lib/screen-ui.js';
 import { rankingHtml as groupRankingHtml, mountRanking } from './lib/ranking.js';
@@ -15,6 +14,7 @@ import { yearlyReview, availableYears } from './lib/yearly.js';
 import { yearlyHtml, mountYearly } from './lib/yearly-ui.js';
 import { changesPanelHtml } from './lib/changes-ui.js';
 import { drawShareImage, shareModel, weekProgress } from './lib/share-image.js';
+import { VERSION } from './lib/version.js';
 import { accentVars, hueColor, mix, normalizeHex, parseColor, readable } from './lib/custom.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -338,6 +338,7 @@ function applyTheme() {
   btn.innerHTML = icon(THEME_ICON[prefs.theme], 17);
   btn.title = tr('Thème {name}', { name: THEME_LABEL[prefs.theme] });
   btn.setAttribute('aria-label', tr('Thème {name}, cliquer pour changer', { name: THEME_LABEL[prefs.theme] }));
+  sendWidgetTheme();
 }
 $('#theme').addEventListener('click', () => {
   prefs.theme = THEMES[(THEMES.indexOf(prefs.theme) + 1) % THEMES.length];
@@ -372,10 +373,46 @@ async function loadSidebar(currentId) {
   renderSidebar(currentId);
 }
 
-/** Android app: hand the figures to the home screen widget. */
+/** Android app: the figures of the home screen widgets may have changed. */
 function updateWidget() {
-  if (!window.Native?.setWidget) return;
-  window.Native.setWidget(JSON.stringify(widgetRows(sideAccounts)));
+  window.Native?.updateWidgets?.();
+}
+
+const WIDGET_COLORS = ['panel', 'ink', 'ink-2', 'ink-3', 'rule', 'accent', 'up', 'down', 'btn-fill'];
+/** Android app: hand the colours of the theme, light and dark, to the home screen widgets. */
+function sendWidgetTheme() {
+  if (!window.Native?.setWidgetTheme) return;
+  const root = document.documentElement;
+  const chosen = JSON.stringify([VERSION, prefs.theme, prefs.skin, prefs.accent, prefs.corners]);
+  try {
+    if (localStorage.getItem('widget-theme') === chosen) return;
+  } catch {
+    // no storage: sent each time
+  }
+  const palette = (mode) => {
+    root.dataset.theme = mode;
+    applyCustom();
+    const css = getComputedStyle(root);
+    const read = (name) => css.getPropertyValue(`--${name}`).trim();
+    const paper = read('paper');
+    const out = { 'r-panel': read('r-panel') };
+    for (const name of WIDGET_COLORS) {
+      const [r, g, b, a] = parseColor(read(name)) || [];
+      // half transparent ones (Verre) as they look on the page
+      if (a !== undefined) out[name] = mix(`rgb(${r}, ${g}, ${b})`, parseColor(paper) ? paper : '#ffffff', a);
+    }
+    return out;
+  };
+  const theme = { mode: prefs.theme, light: palette('light'), dark: palette('dark') };
+  if (prefs.theme === 'auto') delete root.dataset.theme;
+  else root.dataset.theme = prefs.theme;
+  applyCustom();
+  window.Native.setWidgetTheme(JSON.stringify(theme));
+  try {
+    localStorage.setItem('widget-theme', chosen);
+  } catch {
+    // sent again next time
+  }
 }
 
 let statusTimer = null;
@@ -2587,6 +2624,12 @@ async function renderSettings(token) {
     </section>`;
   if (token !== renderToken) return;
   document.title = tr('Réglages · Statistique Réseaux');
+  // Android app: the styles are chosen on a screen of their own (WidgetConfig.java)
+  const widgetsPanel = window.Native?.widgetSettings
+    ? `<section class="panel"><h2>Widgets</h2>
+      <p class="prose">${tr('Compteur, liste ou total sur l’écran d’accueil, en 15 styles. Ils prennent les couleurs du thème de l’app.')}</p>
+      <div class="row"><button type="button" class="btn" id="widget-settings">${tr('Choisir les styles')}</button></div></section>`
+    : '';
   const windowsPanel = sys?.windows
     ? `<section class="panel">
       <h2>${tr('Application Windows')}</h2>
@@ -2664,6 +2707,7 @@ async function renderSettings(token) {
       <div class="row">${notifButtonHtml()}</div>
       <div id="android-notif"></div>
     </section>
+    ${widgetsPanel}
     ${readersPanel}
     ${windowsPanel}
     ${lanPanel}
@@ -2734,6 +2778,7 @@ async function renderSettings(token) {
   $('#auto').addEventListener('change', (e) => putSettings({ autoRefreshHours: Number(e.target.value) }, tr('Fréquence enregistrée.')));
   autoBackupBlock();
   androidNotifBlock();
+  $('#widget-settings')?.addEventListener('click', () => window.Native.widgetSettings());
   api('GET', '/api/version')
     .then((v) => ($('#app-version').textContent = v.version))
     .catch(() => {});

@@ -164,9 +164,21 @@ final class LocalEngine {
     }
   }
 
-  /** One reading while the app is closed (RefreshJob). Blocks. @return the widgets' rows, null when nothing is new */
-  String background() {
-    return engine().backgroundRefresh();
+  /**
+   * One reading while the app is closed (RefreshJob). Blocks.
+   * @param all every account, even those that are not due (the arrow of a widget)
+   * @return the widgets' rows, null when nothing is new
+   */
+  String background(boolean all) {
+    return engine().backgroundRefresh(all);
+  }
+
+  /** The page has new figures: the widgets follow. */
+  void widgets() {
+    control(() -> {
+      String rows = engine().newWidgetRows();
+      if (rows != null) StatsWidget.store(context, rows);
+    });
   }
 
   private static final fr.statsprivees.app.engine.Log LOG = new fr.statsprivees.app.engine.Log() {

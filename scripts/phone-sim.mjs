@@ -32,7 +32,9 @@ const NATIVE_JS = `// Simulated window.Native (the Java bridge).
     askNotifications: function () { this.setNotifications(true); setTimeout(function () { if (window.__notificationsChanged) window.__notificationsChanged(); }, 0); },
     // backup folder: <data folder>/sauvegarde
     backupChoose: function () { if (window.__backupChosen) window.__backupChosen(); },
-    setWidget: function (json) { window.__widget = JSON.parse(json); }
+    updateWidgets: function () { window.__widgetUpdates = (window.__widgetUpdates || 0) + 1; },
+    setWidgetTheme: function (json) { window.__widgetTheme = JSON.parse(json); },
+    widgetSettings: function () { console.log('[sim] réglages des widgets'); }
   };
 })();
 `;
